@@ -61,7 +61,7 @@ fn parse_checks(raw: &str) -> Result<Vec<String>> {
 }
 
 fn fail(error: ServiceError) -> Error {
-    Error::new(format!("{}: {}", error.code, error.message))
+    Error::new(format!("{}: {}", error.code(), error.message))
 }
 
 fn respond(ctx: &CallContext, value: &Value) -> Result<JsValue> {
@@ -1264,7 +1264,7 @@ fn drawing_import_svg(ctx: CallContext) -> Result<JsValue> {
 }
 
 fn service_failure(error: ServiceError) -> String {
-    format!("{}: {}", error.code, error.message)
+    format!("{}: {}", error.code(), error.message)
 }
 
 fn call_create(request: &Value) -> std::result::Result<Value, String> {
@@ -2283,7 +2283,7 @@ impl IpcHandler for StudioIpcHandler {
                 }
                 match open_cad_drawing::merge_layer(handle, &from, &to) {
                     Ok(result) => reply(id, "mergeLayerResult", result),
-                    Err(error) => failure(id, "mergeLayerError", format!("{}: {}", error.code, error.message)),
+                    Err(error) => failure(id, "mergeLayerError", format!("{}: {}", error.code(), error.message)),
                 }
             }
             "drawing.convertUnits" => {
@@ -2298,7 +2298,7 @@ impl IpcHandler for StudioIpcHandler {
                 }
                 match open_cad_drawing::convert_units(handle, &unit) {
                     Ok(result) => reply(id, "convertUnitsResult", result),
-                    Err(error) => failure(id, "convertUnitsError", format!("{}: {}", error.code, error.message)),
+                    Err(error) => failure(id, "convertUnitsError", format!("{}: {}", error.code(), error.message)),
                 }
             }
             "drawing.moveEntity" => {
@@ -2369,7 +2369,7 @@ impl IpcHandler for StudioIpcHandler {
                     .to_string();
                 match open_cad_drawing::explode(handle, &entity) {
                     Ok(result) => reply(id, "explodeResult", result),
-                    Err(error) => failure(id, "explodeError", format!("{}: {}", error.code, error.message)),
+                    Err(error) => failure(id, "explodeError", format!("{}: {}", error.code(), error.message)),
                 }
             }
             "drawing.offset" => {
@@ -2481,7 +2481,7 @@ impl IpcHandler for StudioIpcHandler {
                 let sheet = value.get("sheet").and_then(Value::as_str).map(str::to_string);
                 match open_cad_drawing::measure(handle, sheet) {
                     Ok(result) => reply(id, "measureResult", result),
-                    Err(error) => failure(id, "measureError", format!("{}: {}", error.code, error.message)),
+                    Err(error) => failure(id, "measureError", format!("{}: {}", error.code(), error.message)),
                 }
             }
             "drawing.importDxf" => {

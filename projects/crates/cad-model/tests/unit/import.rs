@@ -675,7 +675,7 @@ fn svg_degenerate_geometry_is_skipped() {
 #[test]
 fn svg_rejects_non_svg_text_and_imports_an_empty_deck() {
     let error = svg("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n", None).expect_err("not svg");
-    assert_eq!(error.code, "format/invalid");
+    assert_eq!(error.code(), "format/invalid");
     let (drawing, losses) = svg("<svg></svg>", None).expect("empty svg");
     assert_eq!(drawing.entities.len(), 0);
     assert_eq!(codes(&losses), ["svg/assumed-units"]);

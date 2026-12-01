@@ -76,40 +76,236 @@ pub const EXPORT_TARGETS: &[&str] = &["dxf", "dxf-r12", "obj", "step", "stl", "s
 const FILE_FORMAT: &str = "open-cad-drawing";
 const FILE_VERSION: u64 = 1;
 
+/// Stable failure kind of one drawing operation.
+///
+/// Callers pass a variant and the wire code is derived from it, so a code can
+/// never drift from the failure it describes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceErrorKind {
+    /// The route is not wired in this build.
+    CapabilityNotImplemented,
+    /// A project or exchange file is malformed.
+    FormatInvalid,
+    /// The export target is unknown.
+    FormatUnsupported,
+    /// The project file declares an unsupported version.
+    FormatUnsupportedVersion,
+    /// An argument fails validation.
+    SessionArgumentInvalid,
+    /// The drawing or file does not exist.
+    DrawingNotFound,
+    /// A drawing file cannot be read or written.
+    DrawingIoError,
+    /// Saving would overwrite an existing file without permission.
+    DrawingOverwriteRefused,
+    /// The target layer is locked.
+    DrawingLayerLocked,
+    /// The target layer is frozen.
+    DrawingLayerFrozen,
+    /// A layer with that name already exists.
+    DrawingLayerExists,
+    /// The layer is still referenced.
+    DrawingLayerInUse,
+    /// The last layer cannot be removed.
+    DrawingLayerLast,
+    /// A dimension or text style with that name already exists.
+    DrawingStyleExists,
+    /// The last style cannot be removed.
+    DrawingStyleLast,
+    /// A line type with that name already exists.
+    DrawingLinetypeExists,
+    /// The line type is still referenced.
+    DrawingLinetypeInUse,
+    /// The last line type cannot be removed.
+    DrawingLinetypeLast,
+    /// An entity group with that name already exists.
+    DrawingGroupExists,
+    /// A layout with that name already exists.
+    DrawingLayoutExists,
+    /// There is no earlier history state.
+    DrawingNothingToUndo,
+    /// There is no undone state to reapply.
+    DrawingNothingToRedo,
+    /// The referenced object does not exist.
+    ObjectNotFound,
+    /// The object cannot carry the requested operation or field.
+    ObjectUnsupported,
+    /// The object has no usable geometry.
+    ObjectDegenerate,
+    /// The offset distance is invalid.
+    OffsetInvalidDistance,
+    /// The offset side is invalid for the entity.
+    OffsetInvalidSide,
+    /// A corner needs an oversized miter.
+    OffsetMiterLimit,
+    /// The entity to offset does not exist.
+    OffsetNotFound,
+    /// The entity kind cannot be offset.
+    OffsetUnsupportedEntity,
+    /// Trimming would leave no geometry.
+    TrimDegenerate,
+    /// The cutter does not meet the target.
+    TrimNoIntersection,
+    /// The boundary does not meet the extension.
+    ExtendNoIntersection,
+    /// The break point is not on the entity.
+    BreakNotOnEntity,
+    /// The lines are not adjacent or collinear.
+    JoinNotAdjacent,
+    /// Aligning needs at least two entities.
+    AlignInsufficientEntities,
+    /// Distributing needs at least three entities.
+    DistributeInsufficientEntities,
+    /// The entity is not the expected dimension.
+    DimensionUnsupportedEntity,
+    /// The hatch angle is not finite.
+    HatchInvalidAngle,
+    /// The hatch spacing is not a positive finite number.
+    HatchInvalidSpacing,
+    /// The entity cannot be hatched.
+    HatchUnsupportedEntity,
+    /// A solid hatch has no pattern lines.
+    HatchSolidPattern,
+    /// The hatch boundary has no area.
+    HatchDegenerateBoundary,
+    /// The hatch would exceed the line limit.
+    HatchSpacingTooFine,
+    /// The cutting plane misses the part.
+    SectionEmpty,
+    /// The sheet is too small for the title block.
+    TitleBlockInvalidSheet,
+    /// The geometry does not fit above the title block.
+    TitleBlockContentOverflow,
+    /// The part has no cylindrical voids.
+    HoleTableEmpty,
+    /// The detail circle misses every outline.
+    DetailViewEmpty,
+    /// The smoothing iteration count is out of range.
+    PolylineInvalidIterations,
+    /// The chamfer ratio is out of range.
+    PolylineInvalidRatio,
+    /// The polyline has too few vertices.
+    PolylineDegenerate,
+    /// The entity is not a polyline.
+    PolylineUnsupportedEntity,
+    /// Smoothing would exceed the vertex limit.
+    PolylineVertexLimit,
+}
+
+impl ServiceErrorKind {
+    /// Stable wire code for this failure kind.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::CapabilityNotImplemented => NOT_IMPLEMENTED,
+            Self::FormatInvalid => "format/invalid",
+            Self::FormatUnsupported => "format/unsupported",
+            Self::FormatUnsupportedVersion => "format/unsupported-version",
+            Self::SessionArgumentInvalid => "session/argument-invalid",
+            Self::DrawingNotFound => "drawing/not-found",
+            Self::DrawingIoError => "drawing/io-error",
+            Self::DrawingOverwriteRefused => "drawing/overwrite-refused",
+            Self::DrawingLayerLocked => "drawing/layer-locked",
+            Self::DrawingLayerFrozen => "drawing/layer-frozen",
+            Self::DrawingLayerExists => "drawing/layer-exists",
+            Self::DrawingLayerInUse => "drawing/layer-in-use",
+            Self::DrawingLayerLast => "drawing/layer-last",
+            Self::DrawingStyleExists => "drawing/style-exists",
+            Self::DrawingStyleLast => "drawing/style-last",
+            Self::DrawingLinetypeExists => "drawing/linetype-exists",
+            Self::DrawingLinetypeInUse => "drawing/linetype-in-use",
+            Self::DrawingLinetypeLast => "drawing/linetype-last",
+            Self::DrawingGroupExists => "drawing/group-exists",
+            Self::DrawingLayoutExists => "drawing/layout-exists",
+            Self::DrawingNothingToUndo => "drawing/nothing-to-undo",
+            Self::DrawingNothingToRedo => "drawing/nothing-to-redo",
+            Self::ObjectNotFound => "object/not-found",
+            Self::ObjectUnsupported => "object/unsupported",
+            Self::ObjectDegenerate => "object/degenerate",
+            Self::OffsetInvalidDistance => "offset/invalid-distance",
+            Self::OffsetInvalidSide => "offset/invalid-side",
+            Self::OffsetMiterLimit => "offset/miter-limit",
+            Self::OffsetNotFound => "offset/not-found",
+            Self::OffsetUnsupportedEntity => "offset/unsupported-entity",
+            Self::TrimDegenerate => "trim/degenerate",
+            Self::TrimNoIntersection => "trim/no-intersection",
+            Self::ExtendNoIntersection => "extend/no-intersection",
+            Self::BreakNotOnEntity => "break/not-on-entity",
+            Self::JoinNotAdjacent => "join/not-adjacent",
+            Self::AlignInsufficientEntities => "align/insufficient-entities",
+            Self::DistributeInsufficientEntities => "distribute/insufficient-entities",
+            Self::DimensionUnsupportedEntity => "dimension/unsupported-entity",
+            Self::HatchInvalidAngle => "hatch/invalid-angle",
+            Self::HatchInvalidSpacing => "hatch/invalid-spacing",
+            Self::HatchUnsupportedEntity => "hatch/unsupported-entity",
+            Self::HatchSolidPattern => "hatch/solid-pattern",
+            Self::HatchDegenerateBoundary => "hatch/degenerate-boundary",
+            Self::HatchSpacingTooFine => "hatch/spacing-too-fine",
+            Self::SectionEmpty => "section/empty",
+            Self::TitleBlockInvalidSheet => "titleblock/invalid-sheet",
+            Self::TitleBlockContentOverflow => "titleblock/content-overflow",
+            Self::HoleTableEmpty => "hole-table/empty",
+            Self::DetailViewEmpty => "detail-view/empty",
+            Self::PolylineInvalidIterations => "polyline/invalid-iterations",
+            Self::PolylineInvalidRatio => "polyline/invalid-ratio",
+            Self::PolylineDegenerate => "polyline/degenerate",
+            Self::PolylineUnsupportedEntity => "polyline/unsupported-entity",
+            Self::PolylineVertexLimit => "polyline/vertex-limit",
+        }
+    }
+}
+
 /// Stable failure of one drawing operation.
 #[derive(Debug)]
 pub struct ServiceError {
-    /// Stable, comparable code.
-    pub code: String,
+    kind: ServiceErrorKind,
     /// Human-readable message; never carries binary payloads.
     pub message: String,
 }
 
 impl ServiceError {
-    /// Builds a failure from a stable code and a message.
-    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { code: code.into(), message: message.into() }
+    /// Builds a failure from a stable kind and a message.
+    pub fn new(kind: ServiceErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+
+    /// Stable, comparable code derived from the failure kind.
+    pub fn code(&self) -> &'static str {
+        self.kind.code()
+    }
+}
+
+impl serde::Serialize for ServiceError {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+
+        let mut state = serializer.serialize_struct("ServiceError", 2)?;
+        state.serialize_field("code", self.code())?;
+        state.serialize_field("message", &self.message)?;
+        state.end()
     }
 }
 
 impl std::fmt::Display for ServiceError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}: {}", self.code, self.message)
+        write!(formatter, "{}: {}", self.code(), self.message)
     }
 }
 
 impl std::error::Error for ServiceError {}
 
 fn not_implemented(feature: &str) -> ServiceError {
-    ServiceError::new(NOT_IMPLEMENTED, format!("`{feature}` is not implemented in this build"))
+    ServiceError::new(ServiceErrorKind::CapabilityNotImplemented, format!("`{feature}` is not implemented in this build"))
 }
 
 fn invalid(message: impl Into<String>) -> ServiceError {
-    ServiceError::new("format/invalid", message)
+    ServiceError::new(ServiceErrorKind::FormatInvalid, message)
 }
 
 fn argument(message: impl Into<String>) -> ServiceError {
-    ServiceError::new("session/argument-invalid", message)
+    ServiceError::new(ServiceErrorKind::SessionArgumentInvalid, message)
 }
 
 /// What this build can actually do.
@@ -284,10 +480,10 @@ pub fn create(request: CreateRequest) -> Result<Value, ServiceError> {
 fn load_drawing(path: &Path) -> Result<Drawing, ServiceError> {
     let bytes = fs::read(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            ServiceError::new("drawing/not-found", format!("`{}` does not exist", path.display()))
+            ServiceError::new(ServiceErrorKind::DrawingNotFound, format!("`{}` does not exist", path.display()))
         }
         else {
-            ServiceError::new("drawing/io-error", format!("could not read `{}`: {error}", path.display()))
+            ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not read `{}`: {error}", path.display()))
         }
     })?;
     let text = String::from_utf8(bytes).map_err(|_| invalid(format!("`{}` is not UTF-8", path.display())))?;
@@ -301,7 +497,7 @@ fn load_drawing(path: &Path) -> Result<Drawing, ServiceError> {
         value.get("version").and_then(Value::as_u64).ok_or_else(|| invalid(format!("`{}` has no integer version", path.display())))?;
     if version != FILE_VERSION {
         return Err(ServiceError::new(
-            "format/unsupported-version",
+            ServiceErrorKind::FormatUnsupportedVersion,
             format!("`{}` uses version {version}; this build reads version {FILE_VERSION}", path.display()),
         ));
     }
@@ -338,7 +534,7 @@ pub fn save(handle: u64, path: &Path, overwrite: bool) -> Result<usize, ServiceE
     store::persist(handle, |drawing| {
         if !overwrite && path.exists() {
             return Err(ServiceError::new(
-                "drawing/overwrite-refused",
+                ServiceErrorKind::DrawingOverwriteRefused,
                 format!("`{}` already exists; pass overwrite to replace it", path.display()),
             ));
         }
@@ -348,10 +544,10 @@ pub fn save(handle: u64, path: &Path, overwrite: bool) -> Result<usize, ServiceE
             "document": &drawing,
         });
         let mut bytes = serde_json::to_vec_pretty(&envelope)
-            .map_err(|error| ServiceError::new("drawing/io-error", format!("could not serialise the drawing: {error}")))?;
+            .map_err(|error| ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not serialise the drawing: {error}")))?;
         bytes.push(b'\n');
         write_atomic(path, &bytes)
-            .map_err(|error| ServiceError::new("drawing/io-error", format!("could not write `{}`: {error}", path.display())))?;
+            .map_err(|error| ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not write `{}`: {error}", path.display())))?;
         Ok(bytes.len())
     })
 }
@@ -611,7 +807,7 @@ pub fn export_with_options(handle: u64, format: &str, path: &Path, options: Expo
             }
             other => {
                 return Err(ServiceError::new(
-                    "format/unsupported",
+                    ServiceErrorKind::FormatUnsupported,
                     format!(
                         "`{other}` is not an export target of this build; use `svg`, `dxf`, `dxf-r12`, `pdf`, `png`, `stl`, `obj`, `step` or `iges`"
                     ),
@@ -620,7 +816,7 @@ pub fn export_with_options(handle: u64, format: &str, path: &Path, options: Expo
         };
         let bytes = contents.len();
         write_atomic(path, &contents)
-            .map_err(|error| ServiceError::new("drawing/io-error", format!("could not write `{}`: {error}", path.display())))?;
+            .map_err(|error| ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not write `{}`: {error}", path.display())))?;
         let mut report = json!({
             "revision": drawing.revision,
             "format": format,
@@ -676,7 +872,7 @@ fn require_finite(points: &[[f64; 2]], field: &str) -> Result<(), ServiceError> 
 fn push_entity(handle: u64, layer: &str, kind: EntityKind) -> Result<Value, ServiceError> {
     let entity = store::edit(handle, |drawing| {
         if drawing.layer(layer).is_none() {
-            return Err(ServiceError::new("object/not-found", format!("layer `{layer}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{layer}` does not exist")));
         }
         if let Some(error) = locked_layer(drawing, layer) {
             return Err(error);
@@ -945,7 +1141,7 @@ pub fn delete_entity(handle: u64, entity: &str) -> Result<Value, ServiceError> {
             .entities
             .iter()
             .position(|candidate| candidate.id == entity)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("entity `{entity}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{entity}` does not exist")))?;
         let layer = drawing.entities[index].layer.clone();
         if let Some(error) = locked_layer(drawing, &layer) {
             return Err(error);
@@ -995,8 +1191,8 @@ pub fn duplicate_entity(handle: u64, entity: &str) -> Result<Value, ServiceError
 
 fn locked_layer(drawing: &Drawing, layer: &str) -> Option<ServiceError> {
     match drawing.layer(layer) {
-        Some(record) if record.locked => Some(ServiceError::new("drawing/layer-locked", format!("layer `{layer}` is locked"))),
-        Some(record) if record.frozen => Some(ServiceError::new("drawing/layer-frozen", format!("layer `{layer}` is frozen"))),
+        Some(record) if record.locked => Some(ServiceError::new(ServiceErrorKind::DrawingLayerLocked, format!("layer `{layer}` is locked"))),
+        Some(record) if record.frozen => Some(ServiceError::new(ServiceErrorKind::DrawingLayerFrozen, format!("layer `{layer}` is frozen"))),
         _ => None,
     }
 }
@@ -1023,7 +1219,7 @@ fn entity_index(drawing: &Drawing, entity: &str) -> Result<usize, ServiceError> 
         .entities
         .iter()
         .position(|candidate| candidate.id == entity)
-        .ok_or_else(|| ServiceError::new("object/not-found", format!("entity `{entity}` does not exist")))
+        .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{entity}` does not exist")))
 }
 
 /// Moves one entity by an offset or to an absolute anchor.
@@ -1099,7 +1295,7 @@ pub fn update_entity(
         if let Some(error) = locked_layer(drawing, &layer) {
             return Err(error);
         }
-        let unsupported = || ServiceError::new("object/unsupported", format!("entity `{entity}` does not carry that field"));
+        let unsupported = || ServiceError::new(ServiceErrorKind::ObjectUnsupported, format!("entity `{entity}` does not carry that field"));
         match &mut drawing.entities[index].kind {
             EntityKind::Text { content: current, height: current_height, .. } => {
                 if radius.is_some() {
@@ -1218,7 +1414,7 @@ pub fn update_polyline(handle: u64, entity: &str, update: PolylineUpdate) -> Res
         }
         if !matches!(&drawing.entities[index].kind, EntityKind::Polyline { .. }) {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{entity}` is a {}, not a polyline", kind_name(&drawing.entities[index].kind)),
             ));
         }
@@ -1340,7 +1536,7 @@ pub fn update_spline(handle: u64, entity: &str, update: SplineUpdate) -> Result<
         }
         if !matches!(&drawing.entities[index].kind, EntityKind::Spline { .. }) {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{entity}` is a {}, not a spline", kind_name(&drawing.entities[index].kind)),
             ));
         }
@@ -1427,7 +1623,7 @@ pub fn update_arc(
         }
         if !matches!(&drawing.entities[index].kind, EntityKind::Arc { .. }) {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{entity}` is a {}, not an arc", kind_name(&drawing.entities[index].kind)),
             ));
         }
@@ -1512,7 +1708,7 @@ pub fn update_ellipse(handle: u64, entity: &str, update: EllipseUpdate) -> Resul
         }
         if !matches!(&drawing.entities[index].kind, EntityKind::Ellipse { .. }) {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{entity}` is a {}, not an ellipse", kind_name(&drawing.entities[index].kind)),
             ));
         }
@@ -1600,7 +1796,7 @@ pub fn update_dimension(handle: u64, entity: &str, update: DimensionUpdate) -> R
         let index = entity_index(drawing, entity)?;
         if !matches!(&drawing.entities[index].kind, EntityKind::Dimension { .. }) {
             return Err(ServiceError::new(
-                "dimension/unsupported-entity",
+                ServiceErrorKind::DimensionUnsupportedEntity,
                 format!("entity `{entity}` is a {}, not a linear dimension", kind_name(&drawing.entities[index].kind)),
             ));
         }
@@ -1612,7 +1808,7 @@ pub fn update_dimension(handle: u64, entity: &str, update: DimensionUpdate) -> R
             Some(style) => {
                 let style = style.trim();
                 if !drawing.dim_styles.iter().any(|candidate| candidate.id == style) {
-                    return Err(ServiceError::new("object/not-found", format!("dimension style `{style}` does not exist")));
+                    return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("dimension style `{style}` does not exist")));
                 }
                 Some(style.to_string())
             }
@@ -1663,7 +1859,7 @@ pub fn assign_entity_layer(handle: u64, entity: &str, layer: &str) -> Result<Val
     let (from, moved) = store::edit(handle, |drawing| {
         let index = entity_index(drawing, entity)?;
         if drawing.layer(layer).is_none() {
-            return Err(ServiceError::new("object/not-found", format!("layer `{layer}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{layer}` does not exist")));
         }
         let from = drawing.entities[index].layer.clone();
         if let Some(error) = locked_layer(drawing, &from) {
@@ -2162,7 +2358,7 @@ pub fn transform(handle: u64, request: TransformRequest) -> Result<Value, Servic
             }
             TransformTarget::Layer(layer) => {
                 if drawing.layer(layer).is_none() {
-                    return Err(ServiceError::new("object/not-found", format!("layer `{layer}` does not exist")));
+                    return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{layer}` does not exist")));
                 }
                 drawing.entities.iter().enumerate().filter(|(_, entity)| entity.layer == *layer).map(|(index, _)| index).collect()
             }
@@ -2416,7 +2612,10 @@ pub fn explode(handle: u64, entity: &str) -> Result<Value, ServiceError> {
         }
         let EntityKind::Polyline { points, closed } = &source.kind
         else {
-            return Err(ServiceError::new("object/unsupported", format!("entity `{entity}` is a {}, not a polyline", kind_name(&source.kind))));
+            return Err(ServiceError::new(
+                ServiceErrorKind::ObjectUnsupported,
+                format!("entity `{entity}` is a {}, not a polyline", kind_name(&source.kind)),
+            ));
         };
         let mut segments = points.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>();
         if *closed
@@ -2494,12 +2693,12 @@ impl OffsetSide {
 const OFFSET_MITER_LIMIT: f64 = 4.0;
 
 fn miter_limit() -> ServiceError {
-    ServiceError::new("offset/miter-limit", "a polyline corner needs a miter longer than 4 times the offset distance")
+    ServiceError::new(ServiceErrorKind::OffsetMiterLimit, "a polyline corner needs a miter longer than 4 times the offset distance")
 }
 
 fn invalid_side(entity: &str, kind: &str) -> ServiceError {
     let sides = if kind == "line" || kind == "polyline" { "`left` or `right`" } else { "`outside` or `inside`" };
-    ServiceError::new("offset/invalid-side", format!("entity `{entity}` is a {kind}; use {sides}"))
+    ServiceError::new(ServiceErrorKind::OffsetInvalidSide, format!("entity `{entity}` is a {kind}; use {sides}"))
 }
 
 fn linear_offset(entity: &str, distance: f64, side: OffsetSide, kind: &str) -> Result<f64, ServiceError> {
@@ -2519,7 +2718,7 @@ fn radial_offset(entity: &str, radius: f64, distance: f64, side: OffsetSide, kin
     let offset_radius = radius + delta;
     if !offset_radius.is_finite() || offset_radius <= 0.0 {
         return Err(ServiceError::new(
-            "offset/invalid-distance",
+            ServiceErrorKind::OffsetInvalidDistance,
             format!("offsetting {kind} `{entity}` by {distance} leaves a non-positive radius"),
         ));
     }
@@ -2582,7 +2781,7 @@ pub fn offset(handle: u64, entity_id: &str, distance: f64) -> Result<Value, Serv
             }
             other => {
                 return Err(ServiceError::new(
-                    "object/unsupported",
+                    ServiceErrorKind::ObjectUnsupported,
                     format!("entity `{entity_id}` is a {} and cannot be offset", kind_name(other)),
                 ));
             }
@@ -2619,14 +2818,14 @@ pub fn offset(handle: u64, entity_id: &str, distance: f64) -> Result<Value, Serv
 /// carries `{ revision, drawing, entity, source, side, distance }`.
 pub fn offset_by_side(handle: u64, entity_id: &str, distance: f64, side: OffsetSide) -> Result<Value, ServiceError> {
     if !distance.is_finite() || distance <= 0.0 {
-        return Err(ServiceError::new("offset/invalid-distance", "`distance` must be a positive finite number"));
+        return Err(ServiceError::new(ServiceErrorKind::OffsetInvalidDistance, "`distance` must be a positive finite number"));
     }
     let created = store::edit(handle, |drawing| {
         let index = drawing
             .entities
             .iter()
             .position(|candidate| candidate.id == entity_id)
-            .ok_or_else(|| ServiceError::new("offset/not-found", format!("entity `{entity_id}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::OffsetNotFound, format!("entity `{entity_id}` does not exist")))?;
         let source = drawing.entities[index].clone();
         if let Some(error) = locked_layer(drawing, &source.layer) {
             return Err(error);
@@ -2656,7 +2855,7 @@ pub fn offset_by_side(handle: u64, entity_id: &str, distance: f64, side: OffsetS
                     [[from[0] + normal[0] * signed, from[1] + normal[1] * signed], [to[0] + normal[0] * signed, to[1] + normal[1] * signed]];
                 if !finite_point(shifted[0]) || !finite_point(shifted[1]) {
                     return Err(ServiceError::new(
-                        "offset/invalid-distance",
+                        ServiceErrorKind::OffsetInvalidDistance,
                         format!("offsetting line `{entity_id}` produces a non-finite point"),
                     ));
                 }
@@ -2664,7 +2863,7 @@ pub fn offset_by_side(handle: u64, entity_id: &str, distance: f64, side: OffsetS
             }
             other => {
                 return Err(ServiceError::new(
-                    "offset/unsupported-entity",
+                    ServiceErrorKind::OffsetUnsupportedEntity,
                     format!("entity `{entity_id}` is a {} and cannot be offset", kind_name(other)),
                 ));
             }
@@ -2812,7 +3011,10 @@ pub fn fillet(handle: u64, first_id: &str, second_id: &str, radius: f64) -> Resu
         for (id, index) in [(first_id, first_index), (second_id, second_index)] {
             let kind = &drawing.entities[index].kind;
             if line_endpoints(kind).is_none() {
-                return Err(ServiceError::new("object/unsupported", format!("entity `{id}` is a {} and cannot be filleted", kind_name(kind))));
+                return Err(ServiceError::new(
+                    ServiceErrorKind::ObjectUnsupported,
+                    format!("entity `{id}` is a {} and cannot be filleted", kind_name(kind)),
+                ));
             }
         }
         let corner = line_corner(&drawing.entities[first_index].kind, &drawing.entities[second_index].kind)?;
@@ -2884,7 +3086,10 @@ pub fn chamfer(handle: u64, first_id: &str, second_id: &str, distance_a: f64, di
         for (id, index) in [(first_id, first_index), (second_id, second_index)] {
             let kind = &drawing.entities[index].kind;
             if line_endpoints(kind).is_none() {
-                return Err(ServiceError::new("object/unsupported", format!("entity `{id}` is a {} and cannot be chamfered", kind_name(kind))));
+                return Err(ServiceError::new(
+                    ServiceErrorKind::ObjectUnsupported,
+                    format!("entity `{id}` is a {} and cannot be chamfered", kind_name(kind)),
+                ));
             }
         }
         let corner = line_corner(&drawing.entities[first_index].kind, &drawing.entities[second_index].kind)?;
@@ -2941,7 +3146,7 @@ enum CutterHits {
 }
 
 fn trim_degenerate(message: impl Into<String>) -> ServiceError {
-    ServiceError::new("trim/degenerate", message)
+    ServiceError::new(ServiceErrorKind::TrimDegenerate, message)
 }
 
 fn cross(first: [f64; 2], second: [f64; 2]) -> f64 {
@@ -3032,7 +3237,10 @@ fn line_cutter_hits(from: [f64; 2], to: [f64; 2], cutter: &EntityKind, cutter_id
                 CutterHits::Points(points) => Ok(points.into_iter().filter(|point| within_sweep(*point)).collect()),
             }
         }
-        other => Err(ServiceError::new("object/unsupported", format!("entity `{cutter_id}` is a {} and cannot cut a line", kind_name(other)))),
+        other => Err(ServiceError::new(
+            ServiceErrorKind::ObjectUnsupported,
+            format!("entity `{cutter_id}` is a {} and cannot cut a line", kind_name(other)),
+        )),
     }
 }
 
@@ -3113,9 +3321,10 @@ fn circle_cutter_hits(
                 CutterHits::Points(points) => Ok(CutterHits::Points(points.into_iter().filter(|point| within(*point)).collect())),
             }
         }
-        other => {
-            Err(ServiceError::new("object/unsupported", format!("entity `{cutter_id}` is a {} and cannot cut {target_kind}", kind_name(other))))
-        }
+        other => Err(ServiceError::new(
+            ServiceErrorKind::ObjectUnsupported,
+            format!("entity `{cutter_id}` is a {} and cannot cut {target_kind}", kind_name(other)),
+        )),
     }
 }
 
@@ -3148,7 +3357,10 @@ fn trim_arc(target: &EntityKind, target_id: &str, cutter: &EntityKind, cutter_id
     cuts.sort_by(|left, right| left.total_cmp(right));
     cuts.dedup_by(|left, right| (*left - *right).abs() <= angular_tolerance);
     if cuts.is_empty() {
-        return Err(ServiceError::new("trim/no-intersection", format!("cutter `{cutter_id}` does not meet the target arc `{target_id}`")));
+        return Err(ServiceError::new(
+            ServiceErrorKind::TrimNoIntersection,
+            format!("cutter `{cutter_id}` does not meet the target arc `{target_id}`"),
+        ));
     }
     let (kept_start, kept_end) = if cuts.len() == 1 {
         let cut = cuts[0].clamp(0.0, sweep);
@@ -3204,7 +3416,10 @@ fn trim_circle(target: &EntityKind, target_id: &str, cutter: &EntityKind, cutter
         angles.pop();
     }
     if angles.is_empty() {
-        return Err(ServiceError::new("trim/no-intersection", format!("cutter `{cutter_id}` does not meet the target circle `{target_id}`")));
+        return Err(ServiceError::new(
+            ServiceErrorKind::TrimNoIntersection,
+            format!("cutter `{cutter_id}` does not meet the target circle `{target_id}`"),
+        ));
     }
     if angles.len() < 2 {
         return Err(trim_degenerate("the cutter meets the target circle at a single point, so there is nothing to trim"));
@@ -3239,7 +3454,7 @@ pub fn trim(handle: u64, target_id: &str, cutter_id: &str) -> Result<Value, Serv
         let target = drawing.entities[target_index].kind.clone();
         if !matches!(target, EntityKind::Line { .. } | EntityKind::Arc { .. } | EntityKind::Circle { .. }) {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{target_id}` is a {} and cannot be trimmed", kind_name(&target)),
             ));
         }
@@ -3259,7 +3474,7 @@ pub fn trim(handle: u64, target_id: &str, cutter_id: &str) -> Result<Value, Serv
                 hits.dedup_by(|left, right| distance(left.1, right.1) <= 1e-9 * length.max(1.0));
                 if hits.is_empty() {
                     return Err(ServiceError::new(
-                        "trim/no-intersection",
+                        ServiceErrorKind::TrimNoIntersection,
                         format!("cutter `{cutter_id}` does not meet the target line `{target_id}`"),
                     ));
                 }
@@ -3398,7 +3613,7 @@ fn extend_boundary_parameters(ray: &ExtendRay, boundary: &EntityKind, boundary_i
                 .collect())
         }
         other => Err(ServiceError::new(
-            "object/unsupported",
+            ServiceErrorKind::ObjectUnsupported,
             format!("entity `{boundary_id}` is a {} and cannot bound an extension", kind_name(other)),
         )),
     }
@@ -3432,7 +3647,7 @@ fn extend_arc_angles(center: [f64; 2], radius: f64, boundary: &EntityKind, bound
         }
         other => {
             return Err(ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{boundary_id}` is a {} and cannot bound an extension", kind_name(other)),
             ));
         }
@@ -3457,7 +3672,7 @@ fn extend_arc_target(
     let target = drawing.entities[target_index].clone();
     let EntityKind::Arc { center, radius, start_angle, end_angle } = target.kind
     else {
-        return Err(ServiceError::new("object/unsupported", format!("entity `{}` is not a line or arc", target.id)));
+        return Err(ServiceError::new(ServiceErrorKind::ObjectUnsupported, format!("entity `{}` is not a line or arc", target.id)));
     };
     if let Some(error) = locked_layer(drawing, &target.layer) {
         return Err(error);
@@ -3479,13 +3694,13 @@ fn extend_arc_target(
     let Some(travel) = nearest
     else {
         return Err(ServiceError::new(
-            "extend/no-intersection",
+            ServiceErrorKind::ExtendNoIntersection,
             format!("boundary `{boundary_id}` does not meet the extension of arc `{}`", target.id),
         ));
     };
     if sweep + travel >= 360.0 - tolerance {
         return Err(ServiceError::new(
-            "extend/no-intersection",
+            ServiceErrorKind::ExtendNoIntersection,
             format!("extending arc `{}` to boundary `{boundary_id}` would wrap past a full circle", target.id),
         ));
     }
@@ -3531,7 +3746,7 @@ pub fn extend(handle: u64, target_id: &str, boundary_id: &str, side: ExtendSide)
         }
         let (from, to) = line_endpoints(&drawing.entities[target_index].kind).ok_or_else(|| {
             ServiceError::new(
-                "object/unsupported",
+                ServiceErrorKind::ObjectUnsupported,
                 format!("entity `{target_id}` is a {} and cannot be extended", kind_name(&drawing.entities[target_index].kind)),
             )
         })?;
@@ -3547,7 +3762,7 @@ pub fn extend(handle: u64, target_id: &str, boundary_id: &str, side: ExtendSide)
         let Some(parameter) = nearest
         else {
             return Err(ServiceError::new(
-                "extend/no-intersection",
+                ServiceErrorKind::ExtendNoIntersection,
                 format!("boundary `{boundary_id}` does not meet the extension of line `{target_id}`"),
             ));
         };
@@ -3595,12 +3810,12 @@ fn break_arc(
 ) -> Result<(EntityKind, EntityKind), ServiceError> {
     let radius_abs = radius.abs();
     if radius_abs <= 1e-12 {
-        return Err(ServiceError::new("break/not-on-entity", format!("arc `{id}` has zero radius and cannot be broken")));
+        return Err(ServiceError::new(ServiceErrorKind::BreakNotOnEntity, format!("arc `{id}` has zero radius and cannot be broken")));
     }
     let offset = [at[0] - center[0], at[1] - center[1]];
     let radial = offset[0].hypot(offset[1]) - radius_abs;
     if radial.abs() > 1e-9 * radius_abs.max(1.0) {
-        return Err(ServiceError::new("break/not-on-entity", format!("the break point must lie on arc `{id}`")));
+        return Err(ServiceError::new(ServiceErrorKind::BreakNotOnEntity, format!("the break point must lie on arc `{id}`")));
     }
     let sweep = arc_sweep(start_angle, end_angle);
     let angle = normalize_angle(offset[1].atan2(offset[0]).to_degrees());
@@ -3608,7 +3823,7 @@ fn break_arc(
     let endpoint_tolerance = 1e-9 * sweep.max(1.0);
     if !angle_within_sweep(start_angle, sweep, angle) || travelled <= endpoint_tolerance || travelled >= sweep - endpoint_tolerance {
         return Err(ServiceError::new(
-            "break/not-on-entity",
+            ServiceErrorKind::BreakNotOnEntity,
             format!("the break point must lie strictly inside arc `{id}`, away from its endpoints"),
         ));
     }
@@ -3663,11 +3878,14 @@ pub fn break_entity(handle: u64, request: BreakRequest) -> Result<Value, Service
         }
         let EntityKind::Line { from, to } = source.kind
         else {
-            return Err(ServiceError::new("object/unsupported", format!("entity `{id}` is a {}, not a line", kind_name(&source.kind))));
+            return Err(ServiceError::new(
+                ServiceErrorKind::ObjectUnsupported,
+                format!("entity `{id}` is a {}, not a line", kind_name(&source.kind)),
+            ));
         };
         let length = distance(from, to);
         if length <= 1e-12 {
-            return Err(ServiceError::new("break/not-on-entity", format!("line `{id}` has zero length and cannot be broken")));
+            return Err(ServiceError::new(ServiceErrorKind::BreakNotOnEntity, format!("line `{id}` has zero length and cannot be broken")));
         }
         let delta = [to[0] - from[0], to[1] - from[1]];
         let along = ((at[0] - from[0]) * delta[0] + (at[1] - from[1]) * delta[1]) / length;
@@ -3675,7 +3893,7 @@ pub fn break_entity(handle: u64, request: BreakRequest) -> Result<Value, Service
         let tolerance = 1e-9 * length.max(1.0);
         if perpendicular > tolerance || along <= tolerance || along >= length - tolerance {
             return Err(ServiceError::new(
-                "break/not-on-entity",
+                ServiceErrorKind::BreakNotOnEntity,
                 format!("the break point must lie strictly inside line `{id}`, away from its endpoints"),
             ));
         }
@@ -3744,13 +3962,19 @@ pub fn join_entities(handle: u64, request: JoinRequest) -> Result<Value, Service
         let first = drawing.entities[a_index].clone();
         let second = drawing.entities[b_index].clone();
         let (a_from, a_to) = line_endpoints(&first.kind).ok_or_else(|| {
-            ServiceError::new("object/unsupported", format!("entity `{a}` is a {} and cannot be joined", kind_name(&first.kind)))
+            ServiceError::new(ServiceErrorKind::ObjectUnsupported, format!("entity `{a}` is a {} and cannot be joined", kind_name(&first.kind)))
         })?;
         let (b_from, b_to) = line_endpoints(&second.kind).ok_or_else(|| {
-            ServiceError::new("object/unsupported", format!("entity `{b}` is a {} and cannot be joined", kind_name(&second.kind)))
+            ServiceError::new(
+                ServiceErrorKind::ObjectUnsupported,
+                format!("entity `{b}` is a {} and cannot be joined", kind_name(&second.kind)),
+            )
         })?;
         if first.layer != second.layer {
-            return Err(ServiceError::new("object/unsupported", format!("lines `{a}` and `{b}` are on different layers and cannot be joined")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::ObjectUnsupported,
+                format!("lines `{a}` and `{b}` are on different layers and cannot be joined"),
+            ));
         }
         for entity in [&first, &second] {
             if let Some(error) = locked_layer(drawing, &entity.layer) {
@@ -3778,20 +4002,23 @@ pub fn join_entities(handle: u64, request: JoinRequest) -> Result<Value, Service
         }
         let Some((a_side, b_side)) = shared
         else {
-            return Err(ServiceError::new("join/not-adjacent", format!("lines `{a}` and `{b}` do not meet at a shared endpoint")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::JoinNotAdjacent,
+                format!("lines `{a}` and `{b}` do not meet at a shared endpoint"),
+            ));
         };
         let point = a_points[a_side];
         let free_a = a_points[1 - a_side];
         let free_b = b_points[1 - b_side];
         let direction = unit_direction(point, free_a).ok_or_else(|| argument("a zero-length line cannot be joined"))?;
         if cross(direction, [free_b[0] - point[0], free_b[1] - point[1]]).abs() > tolerance {
-            return Err(ServiceError::new("join/not-adjacent", format!("lines `{a}` and `{b}` are not collinear")));
+            return Err(ServiceError::new(ServiceErrorKind::JoinNotAdjacent, format!("lines `{a}` and `{b}` are not collinear")));
         }
         let left = [free_a[0] - point[0], free_a[1] - point[1]];
         let right = [free_b[0] - point[0], free_b[1] - point[1]];
         if left[0] * right[0] + left[1] * right[1] >= 0.0 {
             return Err(ServiceError::new(
-                "join/not-adjacent",
+                ServiceErrorKind::JoinNotAdjacent,
                 format!("lines `{a}` and `{b}` fold back over each other at their shared endpoint"),
             ));
         }
@@ -3961,7 +4188,7 @@ pub fn align(handle: u64, request: AlignRequest) -> Result<Value, ServiceError> 
     let affected = store::edit(handle, |drawing| {
         let indices = selection_indices(drawing, &request.ids)?;
         if indices.len() < 2 {
-            return Err(ServiceError::new("align/insufficient-entities", "aligning needs at least two distinct entities"));
+            return Err(ServiceError::new(ServiceErrorKind::AlignInsufficientEntities, "aligning needs at least two distinct entities"));
         }
         for &index in &indices {
             if let Some(error) = locked_layer(drawing, &drawing.entities[index].layer) {
@@ -3972,7 +4199,10 @@ pub fn align(handle: u64, request: AlignRequest) -> Result<Value, ServiceError> 
             .iter()
             .map(|&index| {
                 entity_box(&drawing.entities[index]).ok_or_else(|| {
-                    ServiceError::new("object/degenerate", format!("entity `{}` has no finite bounds", drawing.entities[index].id))
+                    ServiceError::new(
+                        ServiceErrorKind::ObjectDegenerate,
+                        format!("entity `{}` has no finite bounds", drawing.entities[index].id),
+                    )
                 })
             })
             .collect::<Result<Vec<_>, ServiceError>>()?;
@@ -4025,7 +4255,10 @@ pub fn distribute(handle: u64, request: DistributeRequest) -> Result<Value, Serv
     let affected = store::edit(handle, |drawing| {
         let indices = selection_indices(drawing, &request.ids)?;
         if indices.len() < 3 {
-            return Err(ServiceError::new("distribute/insufficient-entities", "distributing needs at least three distinct entities"));
+            return Err(ServiceError::new(
+                ServiceErrorKind::DistributeInsufficientEntities,
+                "distributing needs at least three distinct entities",
+            ));
         }
         for &index in &indices {
             if let Some(error) = locked_layer(drawing, &drawing.entities[index].layer) {
@@ -4036,7 +4269,10 @@ pub fn distribute(handle: u64, request: DistributeRequest) -> Result<Value, Serv
             .iter()
             .map(|&index| {
                 entity_box(&drawing.entities[index]).ok_or_else(|| {
-                    ServiceError::new("object/degenerate", format!("entity `{}` has no finite bounds", drawing.entities[index].id))
+                    ServiceError::new(
+                        ServiceErrorKind::ObjectDegenerate,
+                        format!("entity `{}` has no finite bounds", drawing.entities[index].id),
+                    )
                 })
             })
             .collect::<Result<Vec<_>, ServiceError>>()?;
@@ -4560,7 +4796,7 @@ fn offset_vertices(
         let moved_point = [point[0] + displacement[0], point[1] + displacement[1]];
         if !finite_point(moved_point) {
             return Err(if reject_long_miter {
-                ServiceError::new("offset/invalid-distance", "the offset produces a non-finite vertex")
+                ServiceError::new(ServiceErrorKind::OffsetInvalidDistance, "the offset produces a non-finite vertex")
             }
             else {
                 argument("the offset produces a non-finite vertex")
@@ -4859,7 +5095,7 @@ pub fn measure_entities(handle: u64, ids: &[String]) -> Result<Value, ServiceErr
                 .entities
                 .iter()
                 .find(|entity| &entity.id == id)
-                .ok_or_else(|| ServiceError::new("object/not-found", format!("entity `{id}` does not exist")))?;
+                .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{id}` does not exist")))?;
             let (length, area) = entity_length_area(&entity.kind);
             total_length += length;
             total_area += area;
@@ -5124,7 +5360,7 @@ pub fn add_layer(handle: u64, name: &str, color: Option<&str>) -> Result<Value, 
     }
     store::edit(handle, |drawing| {
         if drawing.layers.iter().any(|layer| layer.id == name || layer.name.eq_ignore_ascii_case(&name)) {
-            return Err(ServiceError::new("drawing/layer-exists", format!("a layer named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLayerExists, format!("a layer named `{name}` already exists")));
         }
         drawing.layers.push(Layer {
             id: name.clone(),
@@ -5215,7 +5451,7 @@ pub fn update_layer(handle: u64, id: &str, update: LayerUpdate) -> Result<Value,
             .layers
             .iter()
             .position(|layer| layer.id == target)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("layer `{target}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{target}` does not exist")))?;
         if let Some(name) = &new_name
             && drawing
                 .layers
@@ -5223,16 +5459,16 @@ pub fn update_layer(handle: u64, id: &str, update: LayerUpdate) -> Result<Value,
                 .enumerate()
                 .any(|(other, layer)| other != index && (layer.id == *name || layer.name.eq_ignore_ascii_case(name)))
         {
-            return Err(ServiceError::new("drawing/layer-exists", format!("a layer named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLayerExists, format!("a layer named `{name}` already exists")));
         }
         if let Some(linetype) = &linetype
             && !drawing.linetypes.iter().any(|entry| entry.id == *linetype)
         {
-            return Err(ServiceError::new("object/not-found", format!("line type `{linetype}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("line type `{linetype}` does not exist")));
         }
         let Some(layer) = drawing.layers.get_mut(index)
         else {
-            return Err(ServiceError::new("object/not-found", format!("layer `{target}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{target}` does not exist")));
         };
         if let Some(name) = new_name {
             layer.id = name.clone();
@@ -5290,16 +5526,19 @@ pub fn delete_layer(handle: u64, id: &str) -> Result<Value, ServiceError> {
             .layers
             .iter()
             .position(|layer| layer.id == id)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("layer `{id}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{id}` does not exist")))?;
         if drawing.layers.len() <= 1 {
             return Err(ServiceError::new(
-                "drawing/layer-last",
+                ServiceErrorKind::DrawingLayerLast,
                 format!("layer `{id}` is the last layer; a drawing must keep at least one layer"),
             ));
         }
         let count = drawing.entities.iter().filter(|entity| entity.layer == id).count();
         if count > 0 {
-            return Err(ServiceError::new("drawing/layer-in-use", format!("layer `{id}` is referenced by {count} entity/entities")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::DrawingLayerInUse,
+                format!("layer `{id}` is referenced by {count} entity/entities"),
+            ));
         }
         drawing.layers.remove(index);
         drawing.revision += 1;
@@ -5330,9 +5569,9 @@ pub fn merge_layer(handle: u64, from: &str, to: &str) -> Result<Value, ServiceEr
             .layers
             .iter()
             .position(|layer| layer.id == from)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("layer `{from}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{from}` does not exist")))?;
         if drawing.layer(to).is_none() {
-            return Err(ServiceError::new("object/not-found", format!("layer `{to}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{to}` does not exist")));
         }
         if let Some(error) = locked_layer(drawing, from) {
             return Err(error);
@@ -5434,7 +5673,10 @@ pub fn add_dim_style(handle: u64, request: DimensionStyleRequest) -> Result<Valu
     let id = style.id.clone();
     store::edit(handle, |drawing| {
         if drawing.dim_styles.iter().any(|existing| existing.id.eq_ignore_ascii_case(&style.id)) {
-            return Err(ServiceError::new("drawing/style-exists", format!("a dimension style named `{}` already exists", style.name)));
+            return Err(ServiceError::new(
+                ServiceErrorKind::DrawingStyleExists,
+                format!("a dimension style named `{}` already exists", style.name),
+            ));
         }
         drawing.dim_styles.push(style);
         drawing.revision += 1;
@@ -5472,15 +5714,15 @@ pub fn update_dim_style(handle: u64, id: &str, update: DimensionStyleUpdate) -> 
             .dim_styles
             .iter()
             .position(|style| style.id == target)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("dimension style `{target}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("dimension style `{target}` does not exist")))?;
         if let Some(name) = &new_name
             && drawing.dim_styles.iter().enumerate().any(|(other, style)| other != index && style.id.eq_ignore_ascii_case(name))
         {
-            return Err(ServiceError::new("drawing/style-exists", format!("a dimension style named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingStyleExists, format!("a dimension style named `{name}` already exists")));
         }
         let Some(style) = drawing.dim_styles.get_mut(index)
         else {
-            return Err(ServiceError::new("object/not-found", format!("dimension style `{target}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("dimension style `{target}` does not exist")));
         };
         if let Some(name) = new_name {
             style.id = name.clone();
@@ -5521,10 +5763,10 @@ pub fn delete_dim_style(handle: u64, id: &str) -> Result<Value, ServiceError> {
             .dim_styles
             .iter()
             .position(|style| style.id == id)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("dimension style `{id}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("dimension style `{id}` does not exist")))?;
         if drawing.dim_styles.len() <= 1 {
             return Err(ServiceError::new(
-                "drawing/style-last",
+                ServiceErrorKind::DrawingStyleLast,
                 format!("dimension style `{id}` is the last style; a drawing must keep at least one style"),
             ));
         }
@@ -5614,7 +5856,7 @@ pub fn add_text_style(handle: u64, request: TextStyleRequest) -> Result<Value, S
     let id = style.id.clone();
     store::edit(handle, |drawing| {
         if drawing.text_styles.iter().any(|existing| existing.id.eq_ignore_ascii_case(&style.id)) {
-            return Err(ServiceError::new("drawing/style-exists", format!("a text style named `{}` already exists", style.name)));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingStyleExists, format!("a text style named `{}` already exists", style.name)));
         }
         drawing.text_styles.push(style);
         drawing.revision += 1;
@@ -5645,15 +5887,15 @@ pub fn update_text_style(handle: u64, id: &str, update: TextStyleUpdate) -> Resu
             .text_styles
             .iter()
             .position(|style| style.id == target)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("text style `{target}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("text style `{target}` does not exist")))?;
         if let Some(name) = &new_name
             && drawing.text_styles.iter().enumerate().any(|(other, style)| other != index && style.id.eq_ignore_ascii_case(name))
         {
-            return Err(ServiceError::new("drawing/style-exists", format!("a text style named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingStyleExists, format!("a text style named `{name}` already exists")));
         }
         let Some(style) = drawing.text_styles.get_mut(index)
         else {
-            return Err(ServiceError::new("object/not-found", format!("text style `{target}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("text style `{target}` does not exist")));
         };
         if let Some(name) = new_name {
             style.id = name.clone();
@@ -5687,10 +5929,10 @@ pub fn delete_text_style(handle: u64, id: &str) -> Result<Value, ServiceError> {
             .text_styles
             .iter()
             .position(|style| style.id == id)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("text style `{id}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("text style `{id}` does not exist")))?;
         if drawing.text_styles.len() <= 1 {
             return Err(ServiceError::new(
-                "drawing/style-last",
+                ServiceErrorKind::DrawingStyleLast,
                 format!("text style `{id}` is the last style; a drawing must keep at least one style"),
             ));
         }
@@ -5786,7 +6028,7 @@ pub fn add_linetype(handle: u64, request: LinetypeRequest) -> Result<Value, Serv
     validate_linetype_pattern(&pattern)?;
     store::edit(handle, |drawing| {
         if drawing.linetypes.iter().any(|linetype| linetype.id == name || linetype.name.eq_ignore_ascii_case(&name)) {
-            return Err(ServiceError::new("drawing/linetype-exists", format!("a line type named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLinetypeExists, format!("a line type named `{name}` already exists")));
         }
         let linetype = Linetype { id: name.clone(), name: name.clone(), description, pattern };
         linetype.validate().map_err(argument)?;
@@ -5822,7 +6064,7 @@ pub fn update_linetype(handle: u64, id: &str, update: LinetypeUpdate) -> Result<
             .linetypes
             .iter()
             .position(|linetype| linetype.id == target)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("line type `{target}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("line type `{target}` does not exist")))?;
         if let Some(name) = &new_name
             && drawing
                 .linetypes
@@ -5830,11 +6072,11 @@ pub fn update_linetype(handle: u64, id: &str, update: LinetypeUpdate) -> Result<
                 .enumerate()
                 .any(|(other, linetype)| other != index && (linetype.id == *name || linetype.name.eq_ignore_ascii_case(name)))
         {
-            return Err(ServiceError::new("drawing/linetype-exists", format!("a line type named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLinetypeExists, format!("a line type named `{name}` already exists")));
         }
         let Some(linetype) = drawing.linetypes.get_mut(index)
         else {
-            return Err(ServiceError::new("object/not-found", format!("line type `{target}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("line type `{target}` does not exist")));
         };
         if let Some(name) = new_name {
             linetype.id = name.clone();
@@ -5872,16 +6114,19 @@ pub fn delete_linetype(handle: u64, id: &str) -> Result<Value, ServiceError> {
             .linetypes
             .iter()
             .position(|linetype| linetype.id == id)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("line type `{id}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("line type `{id}` does not exist")))?;
         if drawing.linetypes.len() <= 1 {
             return Err(ServiceError::new(
-                "drawing/linetype-last",
+                ServiceErrorKind::DrawingLinetypeLast,
                 format!("line type `{id}` is the last one; a drawing must keep at least one line type"),
             ));
         }
         let count = drawing.layers.iter().filter(|layer| layer.linetype == id).count();
         if count > 0 {
-            return Err(ServiceError::new("drawing/linetype-in-use", format!("line type `{id}` is referenced by {count} layer(s)")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::DrawingLinetypeInUse,
+                format!("line type `{id}` is referenced by {count} layer(s)"),
+            ));
         }
         drawing.linetypes.remove(index);
         drawing.revision += 1;
@@ -5914,7 +6159,7 @@ fn group_members(drawing: &Drawing, entities: &[String]) -> Result<Vec<String>, 
             continue;
         }
         if drawing.entities.iter().all(|entity| entity.id != id) {
-            return Err(ServiceError::new("object/not-found", format!("entity `{id}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{id}` does not exist")));
         }
         if seen.insert(id.to_string()) {
             members.push(id.to_string());
@@ -5928,7 +6173,7 @@ fn group_index(drawing: &Drawing, id: &str) -> Result<usize, ServiceError> {
         .groups
         .iter()
         .position(|group| group.id == id)
-        .ok_or_else(|| ServiceError::new("object/not-found", format!("entity group `{id}` does not exist")))
+        .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity group `{id}` does not exist")))
 }
 
 fn group_read(handle: u64, id: &str) -> Result<Value, ServiceError> {
@@ -5971,7 +6216,7 @@ pub fn create_group(handle: u64, request: GroupCreateRequest) -> Result<Value, S
     }
     let group = store::edit(handle, |drawing| {
         if drawing.groups.iter().any(|existing| existing.id.eq_ignore_ascii_case(&name)) {
-            return Err(ServiceError::new("drawing/group-exists", format!("an entity group named `{name}` already exists")));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingGroupExists, format!("an entity group named `{name}` already exists")));
         }
         let entities = group_members(drawing, &request.entities)?;
         if entities.is_empty() {
@@ -6086,7 +6331,7 @@ fn layout_index(drawing: &Drawing, id: &str) -> Result<usize, ServiceError> {
         .layouts
         .iter()
         .position(|layout| layout.id == id)
-        .ok_or_else(|| ServiceError::new("object/not-found", format!("layout `{id}` does not exist")))
+        .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layout `{id}` does not exist")))
 }
 
 /// One layout plus the view computed from the current model extents.
@@ -6169,7 +6414,7 @@ pub fn create_layout(handle: u64, request: LayoutRequest) -> Result<Value, Servi
     let id = layout.id.clone();
     store::edit(handle, |drawing| {
         if drawing.layouts.iter().any(|existing| existing.id.eq_ignore_ascii_case(&layout.id)) {
-            return Err(ServiceError::new("drawing/layout-exists", format!("a layout named `{}` already exists", layout.name)));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLayoutExists, format!("a layout named `{}` already exists", layout.name)));
         }
         drawing.layouts.push(layout);
         drawing.revision += 1;
@@ -6212,7 +6457,7 @@ pub fn update_layout(handle: u64, id: &str, update: LayoutUpdate) -> Result<Valu
         }
         layout.validate().map_err(argument)?;
         if drawing.layouts.iter().enumerate().any(|(other, existing)| other != index && existing.id.eq_ignore_ascii_case(&layout.id)) {
-            return Err(ServiceError::new("drawing/layout-exists", format!("a layout named `{}` already exists", layout.name)));
+            return Err(ServiceError::new(ServiceErrorKind::DrawingLayoutExists, format!("a layout named `{}` already exists", layout.name)));
         }
         drawing.layouts[index] = layout;
         drawing.revision += 1;
@@ -6341,7 +6586,7 @@ pub fn reorder_entity(handle: u64, entity: &str, action: DrawOrderAction) -> Res
         let position = order
             .iter()
             .position(|id| id == entity)
-            .ok_or_else(|| ServiceError::new("object/not-found", format!("entity `{entity}` does not exist")))?;
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{entity}` does not exist")))?;
         let target = match action {
             DrawOrderAction::ToFront => order.len().saturating_sub(1),
             DrawOrderAction::ToBack => 0,
@@ -6408,7 +6653,7 @@ pub fn select(handle: u64, mode: SelectionMode, window: [[f64; 2]; 2], layer: Op
         if let Some(id) = layer
             && session.drawing.layer(id).is_none()
         {
-            return Err(ServiceError::new("object/not-found", format!("layer `{id}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{id}` does not exist")));
         }
         let ids = session
             .drawing
@@ -7150,12 +7395,12 @@ pub fn snap_points(handle: u64, request: SnapRequest) -> Result<Value, ServiceEr
         if let Some(id) = layer
             && drawing.layer(id).is_none()
         {
-            return Err(ServiceError::new("object/not-found", format!("layer `{id}` does not exist")));
+            return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("layer `{id}` does not exist")));
         }
         if let Some(ids) = &ids {
             for id in ids {
                 if !drawing.entities.iter().any(|entity| entity.id == *id) {
-                    return Err(ServiceError::new("object/not-found", format!("entity `{id}` does not exist")));
+                    return Err(ServiceError::new(ServiceErrorKind::ObjectNotFound, format!("entity `{id}` does not exist")));
                 }
             }
         }
@@ -7240,10 +7485,10 @@ pub fn snap_points(handle: u64, request: SnapRequest) -> Result<Value, ServiceEr
 pub fn import_dxf(source: &Path, title: Option<String>) -> Result<Value, ServiceError> {
     let bytes = fs::read(source).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            ServiceError::new("drawing/not-found", format!("`{}` does not exist", source.display()))
+            ServiceError::new(ServiceErrorKind::DrawingNotFound, format!("`{}` does not exist", source.display()))
         }
         else {
-            ServiceError::new("drawing/io-error", format!("could not read `{}`: {error}", source.display()))
+            ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not read `{}`: {error}", source.display()))
         }
     })?;
     let text = String::from_utf8(bytes).map_err(|_| invalid(format!("`{}` is not UTF-8 text", source.display())))?;
@@ -7275,10 +7520,10 @@ pub fn import_dxf(source: &Path, title: Option<String>) -> Result<Value, Service
 pub fn import_svg(source: &Path, title: Option<String>) -> Result<Value, ServiceError> {
     let bytes = fs::read(source).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            ServiceError::new("drawing/not-found", format!("`{}` does not exist", source.display()))
+            ServiceError::new(ServiceErrorKind::DrawingNotFound, format!("`{}` does not exist", source.display()))
         }
         else {
-            ServiceError::new("drawing/io-error", format!("could not read `{}`: {error}", source.display()))
+            ServiceError::new(ServiceErrorKind::DrawingIoError, format!("could not read `{}`: {error}", source.display()))
         }
     })?;
     let text = String::from_utf8(bytes).map_err(|_| invalid(format!("`{}` is not UTF-8 text", source.display())))?;
@@ -7339,7 +7584,7 @@ fn pattern_spans(points: &[[f64; 2]], angle: f64, spacing: f64) -> Result<Vec<Pa
     let count = (last - first) as u64;
     if count > HATCH_PATTERN_LINE_LIMIT {
         return Err(ServiceError::new(
-            "hatch/spacing-too-fine",
+            ServiceErrorKind::HatchSpacingTooFine,
             format!("the pattern needs more than {HATCH_PATTERN_LINE_LIMIT} lines; increase `spacing`"),
         ));
     }
@@ -7390,11 +7635,11 @@ pub fn hatch_pattern(handle: u64, request: HatchPatternRequest) -> Result<Value,
     let HatchPatternRequest { id, angle, spacing, cross } = request;
     let angle = angle.unwrap_or(0.0);
     if !angle.is_finite() {
-        return Err(ServiceError::new("hatch/invalid-angle", "`angle` must be finite"));
+        return Err(ServiceError::new(ServiceErrorKind::HatchInvalidAngle, "`angle` must be finite"));
     }
     let spacing = spacing.unwrap_or(5.0);
     if !spacing.is_finite() || spacing <= 0.0 {
-        return Err(ServiceError::new("hatch/invalid-spacing", "`spacing` must be a positive finite number"));
+        return Err(ServiceError::new(ServiceErrorKind::HatchInvalidSpacing, "`spacing` must be a positive finite number"));
     }
     let cross = cross.unwrap_or(false);
     let created = store::edit(handle, |drawing| {
@@ -7402,17 +7647,23 @@ pub fn hatch_pattern(handle: u64, request: HatchPatternRequest) -> Result<Value,
         let (points, pattern, layer) = match &drawing.entities[index].kind {
             EntityKind::Hatch { points, pattern } => (points.clone(), pattern.clone(), drawing.entities[index].layer.clone()),
             other => {
-                return Err(ServiceError::new("hatch/unsupported-entity", format!("entity `{id}` is a {}, not a hatch", kind_name(other))));
+                return Err(ServiceError::new(
+                    ServiceErrorKind::HatchUnsupportedEntity,
+                    format!("entity `{id}` is a {}, not a hatch", kind_name(other)),
+                ));
             }
         };
         if let Some(error) = locked_layer(drawing, &layer) {
             return Err(error);
         }
         if pattern.eq_ignore_ascii_case("SOLID") {
-            return Err(ServiceError::new("hatch/solid-pattern", format!("hatch `{id}` is a solid fill; pattern lines need a named pattern")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::HatchSolidPattern,
+                format!("hatch `{id}` is a solid fill; pattern lines need a named pattern"),
+            ));
         }
         if polyline_area(&points).abs() <= 1e-12 {
-            return Err(ServiceError::new("hatch/degenerate-boundary", format!("hatch `{id}` has a zero-area boundary")));
+            return Err(ServiceError::new(ServiceErrorKind::HatchDegenerateBoundary, format!("hatch `{id}` has a zero-area boundary")));
         }
         let mut spans = pattern_spans(&points, angle, spacing)?;
         if cross {
@@ -7558,7 +7809,7 @@ pub fn add_title_block(handle: u64, request: TitleBlockRequest) -> Result<Value,
     let block_height = row_height * 4.0;
     let block_width = (width * 0.52).min(190.0);
     if block_width > width - 2.0 * margin || block_height > height - 2.0 * margin {
-        return Err(ServiceError::new("titleblock/invalid-sheet", "the sheet is too small for the frame and title block"));
+        return Err(ServiceError::new(ServiceErrorKind::TitleBlockInvalidSheet, "the sheet is too small for the frame and title block"));
     }
     let created = store::edit(handle, |drawing| {
         let defaults = [
@@ -7615,7 +7866,7 @@ pub fn add_title_block(handle: u64, request: TitleBlockRequest) -> Result<Value,
             let content_height = max[1] - min[1];
             if content_width > area_right - area_left || content_height > area_top - area_bottom {
                 return Err(ServiceError::new(
-                    "titleblock/content-overflow",
+                    ServiceErrorKind::TitleBlockContentOverflow,
                     "the existing geometry does not fit above the title block; choose a larger sheet or reduce the scale",
                 ));
             }
@@ -7985,11 +8236,11 @@ pub fn smooth_polyline(handle: u64, request: SmoothPolylineRequest) -> Result<Va
     let SmoothPolylineRequest { id, iterations, ratio } = request;
     let iterations = iterations.unwrap_or(2);
     if !(1..=8).contains(&iterations) {
-        return Err(ServiceError::new("polyline/invalid-iterations", "`iterations` must be between 1 and 8"));
+        return Err(ServiceError::new(ServiceErrorKind::PolylineInvalidIterations, "`iterations` must be between 1 and 8"));
     }
     let ratio = ratio.unwrap_or(0.25);
     if !ratio.is_finite() || ratio <= 0.0 || ratio >= 0.5 {
-        return Err(ServiceError::new("polyline/invalid-ratio", "`ratio` must be finite and strictly between 0 and 0.5"));
+        return Err(ServiceError::new(ServiceErrorKind::PolylineInvalidRatio, "`ratio` must be finite and strictly between 0 and 0.5"));
     }
     let entity = store::edit(handle, |drawing| {
         let index = entity_index(drawing, &id)?;
@@ -7997,7 +8248,7 @@ pub fn smooth_polyline(handle: u64, request: SmoothPolylineRequest) -> Result<Va
             EntityKind::Polyline { points, closed } => (points.clone(), *closed, drawing.entities[index].layer.clone()),
             other => {
                 return Err(ServiceError::new(
-                    "polyline/unsupported-entity",
+                    ServiceErrorKind::PolylineUnsupportedEntity,
                     format!("entity `{id}` is a {}, not a polyline", kind_name(other)),
                 ));
             }
@@ -8006,13 +8257,16 @@ pub fn smooth_polyline(handle: u64, request: SmoothPolylineRequest) -> Result<Va
             return Err(error);
         }
         if points.len() < 3 {
-            return Err(ServiceError::new("polyline/degenerate", format!("polyline `{id}` needs at least 3 vertices to smooth")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::PolylineDegenerate,
+                format!("polyline `{id}` needs at least 3 vertices to smooth"),
+            ));
         }
         let mut smoothed = points;
         for _ in 0..iterations {
             if smoothed.len() as u64 * 2 > SMOOTH_VERTEX_LIMIT {
                 return Err(ServiceError::new(
-                    "polyline/vertex-limit",
+                    ServiceErrorKind::PolylineVertexLimit,
                     format!("smoothing would exceed {SMOOTH_VERTEX_LIMIT} vertices; lower `iterations`"),
                 ));
             }
@@ -8073,7 +8327,7 @@ pub fn polyline_chamfer(handle: u64, request: PolylineChamferRequest) -> Result<
             EntityKind::Polyline { points, closed } => (points.clone(), *closed, drawing.entities[index].layer.clone()),
             other => {
                 return Err(ServiceError::new(
-                    "polyline/unsupported-entity",
+                    ServiceErrorKind::PolylineUnsupportedEntity,
                     format!("entity `{id}` is a {}, not a polyline", kind_name(other)),
                 ));
             }
@@ -8082,7 +8336,10 @@ pub fn polyline_chamfer(handle: u64, request: PolylineChamferRequest) -> Result<
             return Err(error);
         }
         if points.len() < 3 {
-            return Err(ServiceError::new("polyline/degenerate", format!("polyline `{id}` needs at least 3 vertices to chamfer")));
+            return Err(ServiceError::new(
+                ServiceErrorKind::PolylineDegenerate,
+                format!("polyline `{id}` needs at least 3 vertices to chamfer"),
+            ));
         }
         let count = points.len();
         let segments = if closed { count } else { count - 1 };

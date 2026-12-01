@@ -179,21 +179,21 @@ fn multiview_sheet_rejects_invalid_requests() {
     let handle = open_drawing();
     let empty = MultiViewSheetRequest { part: PartSpec::default(), ..Default::default() };
     let err = add_multiview_sheet(handle, empty).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let bad_projection = MultiViewSheetRequest {
         part: PartSpec { solids: vec![Feature3d::Box { min: [0.0, 0.0, 0.0], max: [1.0, 1.0, 1.0] }], voids: Vec::new() },
         projection: Some("second".to_string()),
         ..Default::default()
     };
     let err = add_multiview_sheet(handle, bad_projection).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let bad_scale = MultiViewSheetRequest {
         part: PartSpec { solids: vec![Feature3d::Box { min: [0.0, 0.0, 0.0], max: [1.0, 1.0, 1.0] }], voids: Vec::new() },
         scale: Some(-1.0),
         ..Default::default()
     };
     let err = add_multiview_sheet(handle, bad_scale).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn section_view_reports_empty_when_plane_misses_part() {
     let handle = open_drawing();
     let part = PartSpec { solids: vec![Feature3d::Box { min: [0.0, 0.0, 0.0], max: [10.0, 10.0, 10.0] }], voids: Vec::new() };
     let err = add_section_view(handle, SectionViewRequest { part, axis: Some(Axis3::Z), at: Some(50.0), ..Default::default() }).unwrap_err();
-    assert_eq!(err.code, "section/empty");
+    assert_eq!(err.code(), "section/empty");
 }
 
 #[test]
@@ -251,14 +251,14 @@ fn section_view_rejects_invalid_requests() {
         ..Default::default()
     };
     let err = add_section_view(handle, missing_axis).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let missing_at = SectionViewRequest {
         part: PartSpec { solids: vec![Feature3d::Box { min: [0.0, 0.0, 0.0], max: [1.0, 1.0, 1.0] }], voids: Vec::new() },
         axis: Some(Axis3::X),
         ..Default::default()
     };
     let err = add_section_view(handle, missing_at).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }
 
 #[test]
@@ -326,13 +326,13 @@ fn leader_note_rejects_invalid_requests() {
     let handle = open_drawing();
     let short = LeaderNoteRequest { points: vec![[0.0, 0.0]], text: "R5".to_string(), ..Default::default() };
     let err = add_leader_note(handle, short).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let blank = LeaderNoteRequest { points: vec![[0.0, 0.0], [10.0, 0.0]], text: "   ".to_string(), ..Default::default() };
     let err = add_leader_note(handle, blank).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let coincident = LeaderNoteRequest { points: vec![[0.0, 0.0], [0.0, 0.0], [10.0, 0.0]], text: "R5".to_string(), ..Default::default() };
     let err = add_leader_note(handle, coincident).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }
 
 #[test]
@@ -379,9 +379,9 @@ fn isometric_view_hides_voids_and_rejects_invalid_requests() {
         ..Default::default()
     };
     let err = add_isometric_view(handle, bad_scale).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let err = add_isometric_view(handle, IsometricViewRequest::default()).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }
 
 #[test]
@@ -436,13 +436,13 @@ fn exploded_assembly_balloons_number_components() {
 fn exploded_assembly_rejects_invalid_requests() {
     let handle = open_drawing();
     let err = add_exploded_assembly(handle, ExplodedAssemblyRequest::default()).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let empty_part = ExplodedAssemblyRequest {
         components: vec![AssemblyComponent { part: PartSpec::default(), ..Default::default() }],
         ..Default::default()
     };
     let err = add_exploded_assembly(handle, empty_part).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
     let bad_position = ExplodedAssemblyRequest {
         components: vec![AssemblyComponent {
             part: PartSpec { solids: vec![Feature3d::Box { min: [0.0, 0.0, 0.0], max: [1.0, 1.0, 1.0] }], voids: Vec::new() },
@@ -452,7 +452,7 @@ fn exploded_assembly_rejects_invalid_requests() {
         ..Default::default()
     };
     let err = add_exploded_assembly(handle, bad_position).unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }
 
 #[test]
@@ -490,7 +490,7 @@ fn hole_table_reports_empty_without_cylinders() {
         voids: vec![Feature3d::Sphere { center: [5.0, 5.0, 5.0], radius: 2.0 }],
     };
     let err = add_hole_table(handle, HoleTableRequest { part, ..Default::default() }).unwrap_err();
-    assert_eq!(err.code, "hole-table/empty");
+    assert_eq!(err.code(), "hole-table/empty");
 }
 
 #[test]
@@ -760,7 +760,7 @@ fn detail_view_clips_to_the_circle_and_annotates_the_scale() {
         },
     )
     .unwrap_err();
-    assert_eq!(err.code, "detail-view/empty");
+    assert_eq!(err.code(), "detail-view/empty");
 }
 
 #[test]
@@ -783,5 +783,5 @@ fn auxiliary_view_turns_the_projection_plane_about_z() {
         },
     )
     .unwrap_err();
-    assert_eq!(err.code, "session/argument-invalid");
+    assert_eq!(err.code(), "session/argument-invalid");
 }

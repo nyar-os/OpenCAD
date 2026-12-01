@@ -189,7 +189,7 @@ fn save_refuses_to_overwrite_without_the_flag() {
     let handle = handle_of(&created);
     save(handle, &path, false).expect("first save");
     let error = save(handle, &path, false).expect_err("second save without overwrite");
-    assert_eq!(error.code, "drawing/overwrite-refused");
+    assert_eq!(error.code(), "drawing/overwrite-refused");
     save(handle, &path, true).expect("overwrite");
     close(handle).expect("close");
 }
@@ -268,11 +268,11 @@ fn open_validates_tag_version_and_document() {
     let dir = TempDir::new("invalid");
     let malformed = dir.path.join("malformed.ocad");
     fs::write(&malformed, "not json").expect("write");
-    assert_eq!(open(&malformed).expect_err("malformed").code, "format/invalid");
+    assert_eq!(open(&malformed).expect_err("malformed").code(), "format/invalid");
 
     let future = dir.path.join("future.ocad");
     fs::write(&future, json!({ "format": FILE_FORMAT, "version": 2, "document": {} }).to_string()).expect("write");
-    assert_eq!(open(&future).expect_err("future version").code, "format/unsupported-version");
+    assert_eq!(open(&future).expect_err("future version").code(), "format/unsupported-version");
 
     let duplicate = dir.path.join("duplicate.ocad");
     let document = json!({
@@ -289,22 +289,22 @@ fn open_validates_tag_version_and_document() {
         }
     });
     fs::write(&duplicate, document.to_string()).expect("write");
-    assert_eq!(open(&duplicate).expect_err("duplicate ids").code, "format/invalid");
+    assert_eq!(open(&duplicate).expect_err("duplicate ids").code(), "format/invalid");
 
-    assert_eq!(open(&dir.path.join("missing.ocad")).expect_err("missing").code, "drawing/not-found");
+    assert_eq!(open(&dir.path.join("missing.ocad")).expect_err("missing").code(), "drawing/not-found");
 }
 
 #[test]
 fn unimplemented_routes_keep_the_stable_code() {
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
-    assert_eq!(render(handle, "png").expect_err("png preview").code, NOT_IMPLEMENTED);
-    assert_eq!(export(handle, "dwg", Path::new("plan.dwg")).expect_err("unknown").code, "format/unsupported");
-    assert_eq!(inspect(handle, Some(vec!["constraints".to_string()])).expect_err("constraints").code, NOT_IMPLEMENTED);
-    assert_eq!(inspect(handle, Some(vec!["references".to_string()])).expect_err("references").code, NOT_IMPLEMENTED);
-    assert_eq!(summary(u64::MAX).expect_err("unknown handle").code, "drawing/not-found");
+    assert_eq!(render(handle, "png").expect_err("png preview").code(), NOT_IMPLEMENTED);
+    assert_eq!(export(handle, "dwg", Path::new("plan.dwg")).expect_err("unknown").code(), "format/unsupported");
+    assert_eq!(inspect(handle, Some(vec!["constraints".to_string()])).expect_err("constraints").code(), NOT_IMPLEMENTED);
+    assert_eq!(inspect(handle, Some(vec!["references".to_string()])).expect_err("references").code(), NOT_IMPLEMENTED);
+    assert_eq!(summary(u64::MAX).expect_err("unknown handle").code(), "drawing/not-found");
     close(handle).expect("close");
-    assert_eq!(close(handle).expect_err("already closed").code, "drawing/not-found");
+    assert_eq!(close(handle).expect_err("already closed").code(), "drawing/not-found");
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn undo_and_redo_restore_snapshots_and_bump_the_revision() {
     let empty = undo(handle).expect("undo to empty");
     assert_eq!(empty["drawing"]["entities"], json!(0));
     assert_eq!(empty["canUndo"], json!(false));
-    assert_eq!(undo(handle).expect_err("nothing to undo").code, "drawing/nothing-to-undo");
+    assert_eq!(undo(handle).expect_err("nothing to undo").code(), "drawing/nothing-to-undo");
 
     let first = redo(handle).expect("redo");
     assert_eq!(first["drawing"]["entities"], json!(1));
@@ -347,7 +347,7 @@ fn undo_and_redo_restore_snapshots_and_bump_the_revision() {
     let restored = redo(handle).expect("redo circle");
     assert_eq!(restored["drawing"]["entities"], json!(2));
     assert_eq!(restored["canRedo"], json!(false));
-    assert_eq!(redo(handle).expect_err("nothing to redo").code, "drawing/nothing-to-redo");
+    assert_eq!(redo(handle).expect_err("nothing to redo").code(), "drawing/nothing-to-redo");
 
     close(handle).expect("close");
 }
@@ -377,7 +377,7 @@ fn save_is_not_an_undo_step_and_history_is_bounded() {
         undo(handle).expect("undo within the history bound");
     }
     assert_eq!(summary(handle).expect("summary")["entities"], json!(8));
-    assert_eq!(undo(handle).expect_err("history exhausted").code, "drawing/nothing-to-undo");
+    assert_eq!(undo(handle).expect_err("history exhausted").code(), "drawing/nothing-to-undo");
     close(handle).expect("close");
 }
 
@@ -410,8 +410,8 @@ fn layer_crud_renames_references_and_locks_editing() {
     let added = add_layer(handle, "Walls", Some("#a4262c")).expect("add layer");
     assert_eq!(added["layer"]["name"], json!("Walls"));
     assert_eq!(added["layer"]["color"], json!("#a4262c"));
-    assert_eq!(add_layer(handle, "walls", None).expect_err("duplicate").code, "drawing/layer-exists");
-    assert_eq!(add_layer(handle, "bad colour", Some("red")).expect_err("colour").code, "session/argument-invalid");
+    assert_eq!(add_layer(handle, "walls", None).expect_err("duplicate").code(), "drawing/layer-exists");
+    assert_eq!(add_layer(handle, "bad colour", Some("red")).expect_err("colour").code(), "session/argument-invalid");
 
     let change = add_line(handle, "Walls", [0.0, 0.0], [10.0, 0.0]).expect("line on the new layer");
     assert_eq!(change["entity"]["layer"], json!("Walls"));
@@ -424,9 +424,9 @@ fn layer_crud_renames_references_and_locks_editing() {
 
     let revision = summary(handle).expect("summary")["revision"].as_u64().expect("revision");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(add_line(handle, "Structure", [0.0, 0.0], [1.0, 1.0]).expect_err("locked add").code, "drawing/layer-locked");
-    assert_eq!(move_entity(handle, "entity-1", Some([1.0, 0.0]), None).expect_err("locked move").code, "drawing/layer-locked");
-    assert_eq!(delete_entity(handle, "entity-1").expect_err("locked delete").code, "drawing/layer-locked");
+    assert_eq!(add_line(handle, "Structure", [0.0, 0.0], [1.0, 1.0]).expect_err("locked add").code(), "drawing/layer-locked");
+    assert_eq!(move_entity(handle, "entity-1", Some([1.0, 0.0]), None).expect_err("locked move").code(), "drawing/layer-locked");
+    assert_eq!(delete_entity(handle, "entity-1").expect_err("locked delete").code(), "drawing/layer-locked");
     assert!(summary(handle).expect("summary")["revision"].as_u64().expect("revision") > revision);
 
     update_layer(handle, "Structure", LayerUpdate { visible: Some(false), ..LayerUpdate::default() }).expect("hide");
@@ -452,8 +452,8 @@ fn layer_freeze_and_plot_flags_gate_writes_and_reach_dxf() {
         update_layer(handle, "Walls", LayerUpdate { frozen: Some(true), plottable: Some(false), ..LayerUpdate::default() }).expect("flags");
     assert_eq!(updated["layer"]["frozen"], json!(true));
     assert_eq!(updated["layer"]["plottable"], json!(false));
-    assert_eq!(add_line(handle, "Walls", [0.0, 0.0], [1.0, 1.0]).expect_err("frozen add").code, "drawing/layer-frozen");
-    assert_eq!(update_layer(handle, "Walls", LayerUpdate::default()).expect_err("empty update").code, "session/argument-invalid");
+    assert_eq!(add_line(handle, "Walls", [0.0, 0.0], [1.0, 1.0]).expect_err("frozen add").code(), "drawing/layer-frozen");
+    assert_eq!(update_layer(handle, "Walls", LayerUpdate::default()).expect_err("empty update").code(), "session/argument-invalid");
 
     let (text, _losses) = exchange::dxf(&drawing_of(handle));
     assert!(text.contains("AC1015"), "a non-plottable layer needs DXF 2000 flags");
@@ -507,7 +507,7 @@ fn ucs_converts_points_and_rotates_entities() {
     assert_eq!(
         ucs(handle, UcsRequest { origin: [0.0, 0.0], rotation: 0.0, direction: UcsDirection::ToWorld, points: vec![], ids: vec![] })
             .expect_err("empty request")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
@@ -523,7 +523,7 @@ fn ucs_converts_points_and_rotates_entities() {
             }
         )
         .expect_err("locked")
-        .code,
+        .code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -555,7 +555,7 @@ fn dimension_styles_are_listed_added_updated_and_deleted() {
 
     let duplicate = add_dim_style(handle, DimensionStyleRequest { name: "arch".to_string(), ..DimensionStyleRequest::default() })
         .expect_err("duplicate style");
-    assert_eq!(duplicate.code, "drawing/style-exists");
+    assert_eq!(duplicate.code(), "drawing/style-exists");
 
     let updated = update_dim_style(
         handle,
@@ -569,12 +569,12 @@ fn dimension_styles_are_listed_added_updated_and_deleted() {
 
     let invalid = update_dim_style(handle, "ARCH-1", DimensionStyleUpdate { precision: Some(9), ..DimensionStyleUpdate::default() })
         .expect_err("precision");
-    assert_eq!(invalid.code, "session/argument-invalid");
+    assert_eq!(invalid.code(), "session/argument-invalid");
 
     let deleted = delete_dim_style(handle, "ARCH-1").expect("delete");
     assert_eq!(deleted["deleted"], json!("ARCH-1"));
-    assert_eq!(delete_dim_style(handle, "ARCH-1").expect_err("missing").code, "object/not-found");
-    assert_eq!(delete_dim_style(handle, "standard").expect_err("last").code, "drawing/style-last");
+    assert_eq!(delete_dim_style(handle, "ARCH-1").expect_err("missing").code(), "object/not-found");
+    assert_eq!(delete_dim_style(handle, "standard").expect_err("last").code(), "drawing/style-last");
     close(handle).expect("close");
 }
 
@@ -636,7 +636,7 @@ fn text_styles_are_listed_added_updated_and_deleted() {
 
     let duplicate =
         add_text_style(handle, TextStyleRequest { name: "notes".to_string(), ..TextStyleRequest::default() }).expect_err("duplicate");
-    assert_eq!(duplicate.code, "drawing/style-exists");
+    assert_eq!(duplicate.code(), "drawing/style-exists");
 
     let updated = update_text_style(
         handle,
@@ -649,11 +649,11 @@ fn text_styles_are_listed_added_updated_and_deleted() {
 
     let invalid =
         update_text_style(handle, "NOTES-1", TextStyleUpdate { oblique: Some(120.0), ..TextStyleUpdate::default() }).expect_err("oblique");
-    assert_eq!(invalid.code, "session/argument-invalid");
+    assert_eq!(invalid.code(), "session/argument-invalid");
 
     let deleted = delete_text_style(handle, "NOTES-1").expect("delete");
     assert_eq!(deleted["deleted"], json!("NOTES-1"));
-    assert_eq!(delete_text_style(handle, "standard").expect_err("last").code, "drawing/style-last");
+    assert_eq!(delete_text_style(handle, "standard").expect_err("last").code(), "drawing/style-last");
     close(handle).expect("close");
 }
 
@@ -1497,9 +1497,12 @@ fn selection_matches_window_and_crossing_rectangles() {
     let circle = select(handle, SelectionMode::Crossing, [[44.0, 44.0], [56.0, 56.0]], None).expect("circle");
     assert_eq!(circle["count"], json!(1));
 
-    assert_eq!(select(handle, SelectionMode::Window, [[5.0, 5.0], [5.0, 5.0]], None).expect_err("degenerate").code, "session/argument-invalid");
     assert_eq!(
-        select(handle, SelectionMode::Window, [[0.0, 0.0], [1.0, 1.0]], Some("missing")).expect_err("missing layer").code,
+        select(handle, SelectionMode::Window, [[5.0, 5.0], [5.0, 5.0]], None).expect_err("degenerate").code(),
+        "session/argument-invalid"
+    );
+    assert_eq!(
+        select(handle, SelectionMode::Window, [[0.0, 0.0], [1.0, 1.0]], Some("missing")).expect_err("missing layer").code(),
         "object/not-found"
     );
     close(handle).expect("close");
@@ -1527,13 +1530,13 @@ fn entities_move_and_update_without_losing_identity() {
     let circle = update_entity(handle, "entity-2", None, None, Some(7.0)).expect("update radius");
     assert_eq!(circle["entity"]["kind"]["radius"], json!(7.0));
 
-    assert_eq!(update_entity(handle, "entity-1", None, Some(2.0), None).expect_err("line height").code, "object/unsupported");
+    assert_eq!(update_entity(handle, "entity-1", None, Some(2.0), None).expect_err("line height").code(), "object/unsupported");
     assert_eq!(
-        move_entity(handle, "entity-1", Some([1.0, 1.0]), Some([0.0, 0.0])).expect_err("ambiguous move").code,
+        move_entity(handle, "entity-1", Some([1.0, 1.0]), Some([0.0, 0.0])).expect_err("ambiguous move").code(),
         "session/argument-invalid"
     );
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock default layer");
-    assert_eq!(update_entity(handle, "entity-3", Some("X".to_string()), None, None).expect_err("locked").code, "drawing/layer-locked");
+    assert_eq!(update_entity(handle, "entity-3", Some("X".to_string()), None, None).expect_err("locked").code(), "drawing/layer-locked");
 
     close(handle).expect("close");
 }
@@ -1586,14 +1589,14 @@ fn polyline_vertices_and_closure_are_editable() {
     assert_eq!(
         update_polyline(handle, "entity-2", PolylineUpdate { closed: Some(true), ..PolylineUpdate::default() })
             .expect_err("a line is not a polyline")
-            .code,
+            .code(),
         "object/unsupported"
     );
-    assert_eq!(update_polyline(handle, "entity-1", PolylineUpdate::default()).expect_err("no edit").code, "session/argument-invalid");
+    assert_eq!(update_polyline(handle, "entity-1", PolylineUpdate::default()).expect_err("no edit").code(), "session/argument-invalid");
     assert_eq!(
         update_polyline(handle, "entity-1", PolylineUpdate { insert_at: Some(0), ..PolylineUpdate::default() })
             .expect_err("insert without a point")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
@@ -1603,19 +1606,19 @@ fn polyline_vertices_and_closure_are_editable() {
             PolylineUpdate { insert_at: Some(99), insert_point: Some([0.0, 0.0]), ..PolylineUpdate::default() }
         )
         .expect_err("index beyond the list")
-        .code,
+        .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_polyline(handle, "entity-1", PolylineUpdate { move_at: Some(0), ..PolylineUpdate::default() })
             .expect_err("move without a point")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_polyline(handle, "entity-1", PolylineUpdate { move_at: Some(99), move_to: Some([1.0, 1.0]), ..PolylineUpdate::default() })
             .expect_err("move index beyond the list")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
@@ -1625,32 +1628,32 @@ fn polyline_vertices_and_closure_are_editable() {
             PolylineUpdate { remove_at: Some(0), move_at: Some(0), move_to: Some([1.0, 1.0]), ..PolylineUpdate::default() }
         )
         .expect_err("one vertex edit per call")
-        .code,
+        .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_polyline(handle, "entity-1", PolylineUpdate { points: Some(vec![[0.0, 0.0]]), ..PolylineUpdate::default() })
             .expect_err("too few vertices")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_polyline(handle, "entity-3", PolylineUpdate { remove_at: Some(0), ..PolylineUpdate::default() })
             .expect_err("removing leaves one vertex")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_polyline(handle, "entity-404", PolylineUpdate { closed: Some(true), ..PolylineUpdate::default() })
             .expect_err("missing entity")
-            .code,
+            .code(),
         "object/not-found"
     );
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
         update_polyline(handle, "entity-1", PolylineUpdate { closed: Some(false), ..PolylineUpdate::default() })
             .expect_err("locked layer")
-            .code,
+            .code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -1676,16 +1679,19 @@ fn rectangle_builds_a_closed_counter_clockwise_polyline() {
     undo(handle).expect("undo the rectangle");
     assert_eq!(list_entities(handle).expect("list")["entities"].as_array().map(Vec::len), Some(0), "one undo step removes it");
 
-    assert_eq!(add_rectangle(handle, DEFAULT_LAYER, [5.0, 0.0], [5.0, 5.0]).expect_err("zero width").code, "session/argument-invalid");
-    assert_eq!(add_rectangle(handle, DEFAULT_LAYER, [10.0, 10.0], [0.0, 0.0]).expect_err("inverted corners").code, "session/argument-invalid");
+    assert_eq!(add_rectangle(handle, DEFAULT_LAYER, [5.0, 0.0], [5.0, 5.0]).expect_err("zero width").code(), "session/argument-invalid");
     assert_eq!(
-        add_rectangle(handle, DEFAULT_LAYER, [0.0, 0.0], [f64::NAN, 5.0]).expect_err("non-finite corner").code,
+        add_rectangle(handle, DEFAULT_LAYER, [10.0, 10.0], [0.0, 0.0]).expect_err("inverted corners").code(),
         "session/argument-invalid"
     );
-    assert_eq!(add_rectangle(handle, "missing", [0.0, 0.0], [5.0, 5.0]).expect_err("missing layer").code, "object/not-found");
+    assert_eq!(
+        add_rectangle(handle, DEFAULT_LAYER, [0.0, 0.0], [f64::NAN, 5.0]).expect_err("non-finite corner").code(),
+        "session/argument-invalid"
+    );
+    assert_eq!(add_rectangle(handle, "missing", [0.0, 0.0], [5.0, 5.0]).expect_err("missing layer").code(), "object/not-found");
 
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(add_rectangle(handle, DEFAULT_LAYER, [0.0, 0.0], [5.0, 5.0]).expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(add_rectangle(handle, DEFAULT_LAYER, [0.0, 0.0], [5.0, 5.0]).expect_err("locked layer").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -1721,23 +1727,26 @@ fn polygon_builds_a_closed_regular_polyline() {
     undo(handle).expect("undo the triangle");
     assert_eq!(list_entities(handle).expect("list")["entities"].as_array().map(Vec::len), Some(0), "each polygon is one undo step");
 
-    assert_eq!(add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 2, 0.0).expect_err("too few sides").code, "session/argument-invalid");
+    assert_eq!(add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 2, 0.0).expect_err("too few sides").code(), "session/argument-invalid");
     assert_eq!(
-        add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, MAX_POLYGON_SIDES + 1, 0.0).expect_err("too many sides").code,
-        "session/argument-invalid"
-    );
-    assert_eq!(add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 0.0, 4, 0.0).expect_err("non-positive radius").code, "session/argument-invalid");
-    assert_eq!(
-        add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 4, f64::INFINITY).expect_err("non-finite rotation").code,
+        add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, MAX_POLYGON_SIDES + 1, 0.0).expect_err("too many sides").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        add_polygon(handle, DEFAULT_LAYER, [f64::NAN, 0.0], 5.0, 4, 0.0).expect_err("non-finite centre").code,
+        add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 0.0, 4, 0.0).expect_err("non-positive radius").code(),
+        "session/argument-invalid"
+    );
+    assert_eq!(
+        add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 4, f64::INFINITY).expect_err("non-finite rotation").code(),
+        "session/argument-invalid"
+    );
+    assert_eq!(
+        add_polygon(handle, DEFAULT_LAYER, [f64::NAN, 0.0], 5.0, 4, 0.0).expect_err("non-finite centre").code(),
         "session/argument-invalid"
     );
 
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
-    assert_eq!(add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 4, 0.0).expect_err("frozen layer").code, "drawing/layer-frozen");
+    assert_eq!(add_polygon(handle, DEFAULT_LAYER, [0.0, 0.0], 5.0, 4, 0.0).expect_err("frozen layer").code(), "drawing/layer-frozen");
     close(handle).expect("close");
 }
 
@@ -1761,14 +1770,17 @@ fn arc_radius_and_sweep_angles_are_editable() {
     assert_eq!(full["entity"]["kind"]["end_angle"], json!(90.0));
 
     add_line(handle, DEFAULT_LAYER, [0.0, 0.0], [1.0, 0.0]).expect("line");
-    assert_eq!(update_arc(handle, "entity-2", Some(2.0), None, None).expect_err("a line is not an arc").code, "object/unsupported");
-    assert_eq!(update_arc(handle, "entity-1", None, None, None).expect_err("no edit").code, "session/argument-invalid");
-    assert_eq!(update_arc(handle, "entity-1", Some(0.0), None, None).expect_err("zero radius").code, "session/argument-invalid");
-    assert_eq!(update_arc(handle, "entity-1", Some(f64::NAN), None, None).expect_err("non-finite radius").code, "session/argument-invalid");
-    assert_eq!(update_arc(handle, "entity-1", None, Some(f64::INFINITY), None).expect_err("non-finite angle").code, "session/argument-invalid");
-    assert_eq!(update_arc(handle, "entity-404", Some(2.0), None, None).expect_err("missing entity").code, "object/not-found");
+    assert_eq!(update_arc(handle, "entity-2", Some(2.0), None, None).expect_err("a line is not an arc").code(), "object/unsupported");
+    assert_eq!(update_arc(handle, "entity-1", None, None, None).expect_err("no edit").code(), "session/argument-invalid");
+    assert_eq!(update_arc(handle, "entity-1", Some(0.0), None, None).expect_err("zero radius").code(), "session/argument-invalid");
+    assert_eq!(update_arc(handle, "entity-1", Some(f64::NAN), None, None).expect_err("non-finite radius").code(), "session/argument-invalid");
+    assert_eq!(
+        update_arc(handle, "entity-1", None, Some(f64::INFINITY), None).expect_err("non-finite angle").code(),
+        "session/argument-invalid"
+    );
+    assert_eq!(update_arc(handle, "entity-404", Some(2.0), None, None).expect_err("missing entity").code(), "object/not-found");
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(update_arc(handle, "entity-1", Some(2.0), None, None).expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(update_arc(handle, "entity-1", Some(2.0), None, None).expect_err("locked layer").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -1808,36 +1820,36 @@ fn ellipse_fields_are_editable_in_place() {
     assert_eq!(
         update_ellipse(handle, "entity-2", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() })
             .expect_err("a line is not an ellipse")
-            .code,
+            .code(),
         "object/unsupported"
     );
-    assert_eq!(update_ellipse(handle, "entity-1", EllipseUpdate::default()).expect_err("no edit").code, "session/argument-invalid");
+    assert_eq!(update_ellipse(handle, "entity-1", EllipseUpdate::default()).expect_err("no edit").code(), "session/argument-invalid");
     assert_eq!(
-        update_ellipse(handle, "entity-1", EllipseUpdate { rx: Some(0.0), ..EllipseUpdate::default() }).expect_err("zero rx").code,
+        update_ellipse(handle, "entity-1", EllipseUpdate { rx: Some(0.0), ..EllipseUpdate::default() }).expect_err("zero rx").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_ellipse(handle, "entity-1", EllipseUpdate { ry: Some(-1.0), ..EllipseUpdate::default() }).expect_err("negative ry").code,
+        update_ellipse(handle, "entity-1", EllipseUpdate { ry: Some(-1.0), ..EllipseUpdate::default() }).expect_err("negative ry").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_ellipse(handle, "entity-1", EllipseUpdate { rx: Some(f64::NAN), ..EllipseUpdate::default() }).expect_err("non-finite rx").code,
+        update_ellipse(handle, "entity-1", EllipseUpdate { rx: Some(f64::NAN), ..EllipseUpdate::default() }).expect_err("non-finite rx").code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_ellipse(handle, "entity-1", EllipseUpdate { rotation: Some(f64::INFINITY), ..EllipseUpdate::default() })
             .expect_err("non-finite rotation")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_ellipse(handle, "entity-1", EllipseUpdate { end_angle: Some(f64::NAN), ..EllipseUpdate::default() })
             .expect_err("non-finite end angle")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_ellipse(handle, "entity-404", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("missing entity").code,
+        update_ellipse(handle, "entity-404", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("missing entity").code(),
         "object/not-found"
     );
 
@@ -1852,12 +1864,12 @@ fn ellipse_fields_are_editable_in_place() {
     );
     update_layer(reopened, DEFAULT_LAYER, LayerUpdate { frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     assert_eq!(
-        update_ellipse(reopened, "entity-1", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("frozen layer").code,
+        update_ellipse(reopened, "entity-1", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("frozen layer").code(),
         "drawing/layer-frozen"
     );
     update_layer(reopened, DEFAULT_LAYER, LayerUpdate { frozen: Some(false), locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        update_ellipse(reopened, "entity-1", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("locked layer").code,
+        update_ellipse(reopened, "entity-1", EllipseUpdate { rx: Some(2.0), ..EllipseUpdate::default() }).expect_err("locked layer").code(),
         "drawing/layer-locked"
     );
     close(reopened).expect("close reopened");
@@ -1917,30 +1929,32 @@ fn spline_fit_points_and_closure_are_editable() {
     assert_eq!(
         update_spline(handle, "entity-2", SplineUpdate { closed: Some(true), ..SplineUpdate::default() })
             .expect_err("a line is not a spline")
-            .code,
+            .code(),
         "object/unsupported"
     );
-    assert_eq!(update_spline(handle, "entity-1", SplineUpdate::default()).expect_err("no edit").code, "session/argument-invalid");
+    assert_eq!(update_spline(handle, "entity-1", SplineUpdate::default()).expect_err("no edit").code(), "session/argument-invalid");
     assert_eq!(
         update_spline(handle, "entity-1", SplineUpdate { insert_at: Some(0), ..SplineUpdate::default() })
             .expect_err("insert without a point")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_spline(handle, "entity-1", SplineUpdate { insert_at: Some(99), insert_point: Some([0.0, 0.0]), ..SplineUpdate::default() })
             .expect_err("index beyond the list")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_spline(handle, "entity-1", SplineUpdate { move_at: Some(0), ..SplineUpdate::default() }).expect_err("move without a point").code,
+        update_spline(handle, "entity-1", SplineUpdate { move_at: Some(0), ..SplineUpdate::default() })
+            .expect_err("move without a point")
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_spline(handle, "entity-1", SplineUpdate { move_at: Some(99), move_to: Some([1.0, 1.0]), ..SplineUpdate::default() })
             .expect_err("move index beyond the list")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
@@ -1950,23 +1964,23 @@ fn spline_fit_points_and_closure_are_editable() {
             SplineUpdate { remove_at: Some(0), move_at: Some(0), move_to: Some([1.0, 1.0]), ..SplineUpdate::default() }
         )
         .expect_err("one fit-point edit per call")
-        .code,
+        .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_spline(handle, "entity-1", SplineUpdate { points: Some(vec![[0.0, 0.0]]), ..SplineUpdate::default() })
             .expect_err("too few fit points")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_spline(handle, "entity-3", SplineUpdate { remove_at: Some(0), ..SplineUpdate::default() })
             .expect_err("removing leaves one fit point")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_spline(handle, "entity-404", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("missing entity").code,
+        update_spline(handle, "entity-404", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("missing entity").code(),
         "object/not-found"
     );
 
@@ -1978,12 +1992,12 @@ fn spline_fit_points_and_closure_are_editable() {
     assert_eq!(drawing.entities[0].kind, EntityKind::Spline { points: vec![[0.0, 0.0], [5.0, 5.0], [10.0, 0.0]], closed: false });
     update_layer(reopened, DEFAULT_LAYER, LayerUpdate { frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     assert_eq!(
-        update_spline(reopened, "entity-1", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("frozen layer").code,
+        update_spline(reopened, "entity-1", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("frozen layer").code(),
         "drawing/layer-frozen"
     );
     update_layer(reopened, DEFAULT_LAYER, LayerUpdate { frozen: Some(false), locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        update_spline(reopened, "entity-1", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("locked layer").code,
+        update_spline(reopened, "entity-1", SplineUpdate { closed: Some(true), ..SplineUpdate::default() }).expect_err("locked layer").code(),
         "drawing/layer-locked"
     );
     close(reopened).expect("close reopened");
@@ -2030,41 +2044,41 @@ fn linear_dimension_fields_and_style_are_editable_in_place() {
     assert_eq!(styled["entity"]["kind"]["to"], json!([120.0, 0.0]));
 
     let revision = styled["revision"].as_u64().expect("revision");
-    assert_eq!(update_dimension(handle, "entity-1", DimensionUpdate::default()).expect_err("no edit").code, "session/argument-invalid");
+    assert_eq!(update_dimension(handle, "entity-1", DimensionUpdate::default()).expect_err("no edit").code(), "session/argument-invalid");
     assert_eq!(
         update_dimension(handle, "entity-1", DimensionUpdate { from: Some([f64::NAN, 0.0]), ..DimensionUpdate::default() })
             .expect_err("non-finite point")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_dimension(handle, "entity-1", DimensionUpdate { offset: Some(f64::INFINITY), ..DimensionUpdate::default() })
             .expect_err("non-finite offset")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_dimension(handle, "entity-1", DimensionUpdate { from: Some([120.0, 0.0]), ..DimensionUpdate::default() })
             .expect_err("zero-length span")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_dimension(handle, "entity-1", DimensionUpdate { style: Some(" ".to_string()), ..DimensionUpdate::default() })
             .expect_err("empty style")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
         update_dimension(handle, "entity-1", DimensionUpdate { style: Some("missing".to_string()), ..DimensionUpdate::default() })
             .expect_err("unknown style")
-            .code,
+            .code(),
         "object/not-found"
     );
     assert_eq!(
         update_dimension(handle, "entity-404", DimensionUpdate { offset: Some(1.0), ..DimensionUpdate::default() })
             .expect_err("missing entity")
-            .code,
+            .code(),
         "object/not-found"
     );
     let unchanged = drawing_of(handle);
@@ -2085,21 +2099,21 @@ fn linear_dimension_fields_and_style_are_editable_in_place() {
     assert_eq!(
         update_dimension(handle, "entity-2", DimensionUpdate { offset: Some(1.0), ..DimensionUpdate::default() })
             .expect_err("a line is not a linear dimension")
-            .code,
+            .code(),
         "dimension/unsupported-entity"
     );
     add_radial_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], 10.0, 0.0, 0.0, false, None).expect("radial dimension");
     assert_eq!(
         update_dimension(handle, "entity-3", DimensionUpdate { offset: Some(1.0), ..DimensionUpdate::default() })
             .expect_err("a radial dimension is not linear")
-            .code,
+            .code(),
         "dimension/unsupported-entity"
     );
     add_angular_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], [0.0, 10.0], 5.0, None).expect("angular dimension");
     assert_eq!(
         update_dimension(handle, "entity-4", DimensionUpdate { offset: Some(1.0), ..DimensionUpdate::default() })
             .expect_err("an angular dimension is not linear")
-            .code,
+            .code(),
         "dimension/unsupported-entity"
     );
 
@@ -2122,14 +2136,14 @@ fn linear_dimension_fields_and_style_are_editable_in_place() {
     assert_eq!(
         update_dimension(reopened, "entity-1", DimensionUpdate { offset: Some(2.0), ..DimensionUpdate::default() })
             .expect_err("frozen layer")
-            .code,
+            .code(),
         "drawing/layer-frozen"
     );
     update_layer(reopened, DIMENSION_LAYER, LayerUpdate { frozen: Some(false), locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
         update_dimension(reopened, "entity-1", DimensionUpdate { offset: Some(2.0), ..DimensionUpdate::default() })
             .expect_err("locked layer")
-            .code,
+            .code(),
         "drawing/layer-locked"
     );
     close(reopened).expect("close reopened");
@@ -2166,16 +2180,16 @@ fn entity_layer_assignment_preserves_geometry_and_respects_locks() {
     assert_eq!(same["moved"], json!(false));
     assert_eq!(same["revision"], json!(revision));
 
-    assert_eq!(assign_entity_layer(handle, "entity-1", "missing").expect_err("missing target").code, "object/not-found");
-    assert_eq!(assign_entity_layer(handle, "entity-404", "Walls").expect_err("missing entity").code, "object/not-found");
+    assert_eq!(assign_entity_layer(handle, "entity-1", "missing").expect_err("missing target").code(), "object/not-found");
+    assert_eq!(assign_entity_layer(handle, "entity-404", "Walls").expect_err("missing entity").code(), "object/not-found");
     update_layer(handle, "Walls", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock the target");
     assert_eq!(
-        assign_entity_layer(handle, "entity-1", "Walls").expect_err("the entity is already on the locked layer").code,
+        assign_entity_layer(handle, "entity-1", "Walls").expect_err("the entity is already on the locked layer").code(),
         "drawing/layer-locked"
     );
     update_layer(handle, "Walls", LayerUpdate { locked: Some(false), ..LayerUpdate::default() }).expect("unlock the target");
     update_layer(handle, "Walls", LayerUpdate { frozen: Some(true), ..LayerUpdate::default() }).expect("freeze the target");
-    assert_eq!(assign_entity_layer(handle, "entity-1", DEFAULT_LAYER).expect_err("the source layer is frozen").code, "drawing/layer-frozen");
+    assert_eq!(assign_entity_layer(handle, "entity-1", DEFAULT_LAYER).expect_err("the source layer is frozen").code(), "drawing/layer-frozen");
     close(handle).expect("close");
 }
 
@@ -2197,7 +2211,7 @@ fn find_text_matches_case_insensitively_and_filters_by_layer() {
     assert_eq!(exact["count"], json!(0));
     let scoped = find_text(handle, "hall", TextSearchOptions { match_case: false, layer: Some("Notes".to_string()) }).expect("scoped");
     assert_eq!(scoped["count"], json!(0));
-    assert_eq!(find_text(handle, "", TextSearchOptions::default()).expect_err("empty pattern").code, "session/argument-invalid");
+    assert_eq!(find_text(handle, "", TextSearchOptions::default()).expect_err("empty pattern").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -2227,7 +2241,7 @@ fn replace_text_rewrites_every_match_in_one_history_step() {
     assert_eq!(none["revision"], json!(before));
 
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(replace_text(handle, "hall", "x", TextSearchOptions::default()).expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(replace_text(handle, "hall", "x", TextSearchOptions::default()).expect_err("locked layer").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -2249,17 +2263,17 @@ fn groups_create_add_remove_and_prune_deleted_entities() {
     assert_eq!(
         create_group(handle, GroupCreateRequest { name: "frame".to_string(), entities: vec!["entity-1".to_string()] },)
             .expect_err("duplicate name")
-            .code,
+            .code(),
         "drawing/group-exists"
     );
     assert_eq!(
         create_group(handle, GroupCreateRequest { name: "Missing".to_string(), entities: vec!["entity-9".to_string()] })
             .expect_err("unknown entity")
-            .code,
+            .code(),
         "object/not-found"
     );
     assert_eq!(
-        create_group(handle, GroupCreateRequest { name: "Empty".to_string(), entities: Vec::new() }).expect_err("empty group").code,
+        create_group(handle, GroupCreateRequest { name: "Empty".to_string(), entities: Vec::new() }).expect_err("empty group").code(),
         "session/argument-invalid"
     );
 
@@ -2279,7 +2293,7 @@ fn groups_create_add_remove_and_prune_deleted_entities() {
     let deleted = delete_group(handle, "Frame").expect("delete group");
     assert_eq!(deleted["deleted"], json!("Frame"));
     assert_eq!(deleted["drawing"]["groups"], json!(0));
-    assert_eq!(delete_group(handle, "Frame").expect_err("missing group").code, "object/not-found");
+    assert_eq!(delete_group(handle, "Frame").expect_err("missing group").code(), "object/not-found");
 
     let mut drawing = Drawing::empty(None, Units::Mm);
     drawing.groups.push(EntityGroup { id: "G".to_string(), name: "G".to_string(), entities: vec!["entity-9".to_string()] });
@@ -2467,8 +2481,8 @@ fn dxf_import_reads_the_declared_subset() {
 
     let broken = dir.path.join("broken.dxf");
     fs::write(&broken, "not a dxf").expect("write");
-    assert_eq!(import_dxf(&broken, None).expect_err("invalid dxf").code, "format/invalid");
-    assert_eq!(import_dxf(&dir.path.join("missing.dxf"), None).expect_err("missing").code, "drawing/not-found");
+    assert_eq!(import_dxf(&broken, None).expect_err("invalid dxf").code(), "format/invalid");
+    assert_eq!(import_dxf(&dir.path.join("missing.dxf"), None).expect_err("missing").code(), "drawing/not-found");
 }
 
 #[test]
@@ -2506,8 +2520,8 @@ fn svg_import_reads_the_declared_subset() {
 
     let broken = dir.path.join("broken.svg");
     fs::write(&broken, "not svg").expect("write");
-    assert_eq!(import_svg(&broken, None).expect_err("invalid svg").code, "format/invalid");
-    assert_eq!(import_svg(&dir.path.join("missing.svg"), None).expect_err("missing").code, "drawing/not-found");
+    assert_eq!(import_svg(&broken, None).expect_err("invalid svg").code(), "format/invalid");
+    assert_eq!(import_svg(&dir.path.join("missing.svg"), None).expect_err("missing").code(), "drawing/not-found");
 }
 
 #[test]
@@ -2594,8 +2608,8 @@ fn render_returns_a_read_only_svg_preview() {
     let again = render(handle, "svg").expect("render again");
     assert_eq!(again["svg"], preview["svg"], "rendering is deterministic");
 
-    assert_eq!(render(handle, "png").expect_err("png preview").code, NOT_IMPLEMENTED);
-    assert_eq!(render(handle, "pdf").expect_err("pdf preview").code, NOT_IMPLEMENTED);
+    assert_eq!(render(handle, "png").expect_err("png preview").code(), NOT_IMPLEMENTED);
+    assert_eq!(render(handle, "pdf").expect_err("pdf preview").code(), NOT_IMPLEMENTED);
     close(handle).expect("close");
 }
 
@@ -2634,7 +2648,7 @@ fn layer_delete_removes_empty_layers_and_refuses_in_use() {
     add_line(handle, "Walls", [0.0, 0.0], [10.0, 0.0]).expect("line");
 
     let error = delete_layer(handle, "Walls").expect_err("layer is in use");
-    assert_eq!(error.code, "drawing/layer-in-use");
+    assert_eq!(error.code(), "drawing/layer-in-use");
     assert!(error.message.contains("Walls"), "the message names the layer: {}", error.message);
     assert!(error.message.contains('1'), "the message counts the reference: {}", error.message);
 
@@ -2651,8 +2665,8 @@ fn layer_delete_removes_empty_layers_and_refuses_in_use() {
 
     delete_layer(handle, DIMENSION_LAYER).expect("delete the second layer");
     let last = delete_layer(handle, DEFAULT_LAYER).expect_err("the last layer stays");
-    assert_eq!(last.code, "drawing/layer-last");
-    assert_eq!(delete_layer(handle, "missing").expect_err("unknown layer").code, "object/not-found");
+    assert_eq!(last.code(), "drawing/layer-last");
+    assert_eq!(delete_layer(handle, "missing").expect_err("unknown layer").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -2685,12 +2699,12 @@ fn merge_layer_moves_references_and_removes_the_source() {
     assert!(restored["drawing"]["layers"].as_array().is_some_and(|layers| layers.iter().any(|layer| layer["id"] == json!("Walls"))));
     redo(handle).expect("redo the merge");
 
-    assert_eq!(merge_layer(handle, "Walls", "Structure").expect_err("source is gone").code, "object/not-found");
-    assert_eq!(merge_layer(handle, "Structure", "missing").expect_err("target is gone").code, "object/not-found");
-    assert_eq!(merge_layer(handle, "Structure", "Structure").expect_err("same layer").code, "session/argument-invalid");
+    assert_eq!(merge_layer(handle, "Walls", "Structure").expect_err("source is gone").code(), "object/not-found");
+    assert_eq!(merge_layer(handle, "Structure", "missing").expect_err("target is gone").code(), "object/not-found");
+    assert_eq!(merge_layer(handle, "Structure", "Structure").expect_err("same layer").code(), "session/argument-invalid");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(merge_layer(handle, "Structure", DEFAULT_LAYER).expect_err("locked source").code, "drawing/layer-locked");
-    assert_eq!(merge_layer(handle, DEFAULT_LAYER, "Structure").expect_err("locked target").code, "drawing/layer-locked");
+    assert_eq!(merge_layer(handle, "Structure", DEFAULT_LAYER).expect_err("locked source").code(), "drawing/layer-locked");
+    assert_eq!(merge_layer(handle, DEFAULT_LAYER, "Structure").expect_err("locked target").code(), "drawing/layer-locked");
 
     close(handle).expect("close");
 }
@@ -2735,7 +2749,7 @@ fn convert_units_scales_geometry_and_round_trips() {
     let same = convert_units(handle, "mm").expect("same unit");
     assert_eq!(same["converted"], json!(false));
     assert_eq!(same["revision"], json!(revision), "a no-op conversion adds no revision");
-    assert_eq!(convert_units(handle, "metre").expect_err("unknown unit").code, "session/argument-invalid");
+    assert_eq!(convert_units(handle, "metre").expect_err("unknown unit").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -2757,9 +2771,9 @@ fn duplicate_entity_copies_geometry_under_a_new_id() {
     assert_eq!(listed["entities"].as_array().map(Vec::len), Some(2));
     assert_eq!(listed["entities"][0]["kind"], listed["entities"][1]["kind"]);
 
-    assert_eq!(duplicate_entity(handle, "entity-9").expect_err("unknown entity").code, "object/not-found");
+    assert_eq!(duplicate_entity(handle, "entity-9").expect_err("unknown entity").code(), "object/not-found");
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(duplicate_entity(handle, "entity-1").expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(duplicate_entity(handle, "entity-1").expect_err("locked layer").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -3271,10 +3285,10 @@ fn arc_and_ellipse_round_trip_and_reject_invalid_values() {
 
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
-    assert_eq!(add_arc(handle, DEFAULT_LAYER, [0.0, 0.0], 0.0, 0.0, 90.0).expect_err("zero radius").code, "session/argument-invalid");
-    assert_eq!(add_arc(handle, DEFAULT_LAYER, [0.0, 0.0], 1.0, f64::NAN, 90.0).expect_err("nan angle").code, "session/argument-invalid");
+    assert_eq!(add_arc(handle, DEFAULT_LAYER, [0.0, 0.0], 0.0, 0.0, 90.0).expect_err("zero radius").code(), "session/argument-invalid");
+    assert_eq!(add_arc(handle, DEFAULT_LAYER, [0.0, 0.0], 1.0, f64::NAN, 90.0).expect_err("nan angle").code(), "session/argument-invalid");
     assert_eq!(
-        add_ellipse(handle, DEFAULT_LAYER, [0.0, 0.0], 1.0, -2.0, 0.0, 0.0, 360.0).expect_err("negative ry").code,
+        add_ellipse(handle, DEFAULT_LAYER, [0.0, 0.0], 1.0, -2.0, 0.0, 0.0, 360.0).expect_err("negative ry").code(),
         "session/argument-invalid"
     );
     close(handle).expect("close");
@@ -3340,9 +3354,9 @@ fn spline_entities_add_measure_and_round_trip_through_dxf() {
     let added = add_spline(handle, DEFAULT_LAYER, points.clone(), false).expect("add spline");
     assert_eq!(added["entity"]["kind"]["type"], json!("spline"));
     assert_eq!(added["entity"]["kind"]["points"], json!(points));
-    assert_eq!(add_spline(handle, DEFAULT_LAYER, vec![[0.0, 0.0]], false).expect_err("one fit point").code, "session/argument-invalid");
+    assert_eq!(add_spline(handle, DEFAULT_LAYER, vec![[0.0, 0.0]], false).expect_err("one fit point").code(), "session/argument-invalid");
     assert_eq!(
-        add_spline(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [f64::NAN, 0.0]], false).expect_err("nan fit point").code,
+        add_spline(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [f64::NAN, 0.0]], false).expect_err("nan fit point").code(),
         "session/argument-invalid"
     );
 
@@ -3453,8 +3467,8 @@ fn measure_entities_reports_closed_polyline_area_and_perimeter() {
     assert_eq!(measured["entities"][1]["length"], json!(5.0));
     assert_eq!(measured["entities"][1]["area"], json!(0.0));
 
-    assert_eq!(measure_entities(handle, &[]).expect_err("empty ids").code, "session/argument-invalid");
-    assert_eq!(measure_entities(handle, &["entity-9".to_string()]).expect_err("unknown id").code, "object/not-found");
+    assert_eq!(measure_entities(handle, &[]).expect_err("empty ids").code(), "session/argument-invalid");
+    assert_eq!(measure_entities(handle, &["entity-9".to_string()]).expect_err("unknown id").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -3480,8 +3494,8 @@ fn measure_points_reports_distance_and_angle() {
     assert_eq!(angle["second"], json!(5.0));
     assert_eq!(angle["span"], json!(11.180339887498949));
 
-    assert_eq!(measure_points(handle, &[[0.0, 0.0]]).expect_err("one point").code, "session/argument-invalid");
-    assert_eq!(measure_points(handle, &[[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]]).expect_err("degenerate").code, "session/argument-invalid");
+    assert_eq!(measure_points(handle, &[[0.0, 0.0]]).expect_err("one point").code(), "session/argument-invalid");
+    assert_eq!(measure_points(handle, &[[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]]).expect_err("degenerate").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -3559,28 +3573,28 @@ fn array_and_explode_validate_their_arguments() {
     assert_eq!(
         array(handle, ArrayRequest { ids: Vec::new(), mode: ArrayMode::Polar { center: [0.0, 0.0], count: 2, total_angle: 90.0 } })
             .expect_err("empty ids")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
-    assert_eq!(array(handle, rectangular(1, 1, 1.0, 1.0)).expect_err("one position").code, "session/argument-invalid");
-    assert_eq!(array(handle, rectangular(2, 2, f64::NAN, 1.0)).expect_err("nan spacing").code, "session/argument-invalid");
+    assert_eq!(array(handle, rectangular(1, 1, 1.0, 1.0)).expect_err("one position").code(), "session/argument-invalid");
+    assert_eq!(array(handle, rectangular(2, 2, f64::NAN, 1.0)).expect_err("nan spacing").code(), "session/argument-invalid");
     let polar = |count, total_angle| ArrayRequest {
         ids: vec!["entity-1".to_string()],
         mode: ArrayMode::Polar { center: [0.0, 0.0], count, total_angle },
     };
-    assert_eq!(array(handle, polar(1, 90.0)).expect_err("one item").code, "session/argument-invalid");
-    assert_eq!(array(handle, polar(2, 0.0)).expect_err("zero angle").code, "session/argument-invalid");
+    assert_eq!(array(handle, polar(1, 90.0)).expect_err("one item").code(), "session/argument-invalid");
+    assert_eq!(array(handle, polar(2, 0.0)).expect_err("zero angle").code(), "session/argument-invalid");
     assert_eq!(
-        array(handle, ArrayRequest { ids: vec!["entity-9".to_string()], mode: polar(2, 90.0).mode }).expect_err("unknown id").code,
+        array(handle, ArrayRequest { ids: vec!["entity-9".to_string()], mode: polar(2, 90.0).mode }).expect_err("unknown id").code(),
         "object/not-found"
     );
-    assert_eq!(explode(handle, "entity-9").expect_err("unknown id").code, "object/not-found");
-    assert_eq!(explode(handle, "entity-1").expect_err("line is not a polyline").code, "object/unsupported");
+    assert_eq!(explode(handle, "entity-9").expect_err("unknown id").code(), "object/not-found");
+    assert_eq!(explode(handle, "entity-1").expect_err("line is not a polyline").code(), "object/unsupported");
     add_polyline(handle, DEFAULT_LAYER, vec![[1.0, 1.0]], false).expect("one-point polyline");
-    assert_eq!(explode(handle, "entity-2").expect_err("degenerate polyline").code, "session/argument-invalid");
+    assert_eq!(explode(handle, "entity-2").expect_err("degenerate polyline").code(), "session/argument-invalid");
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(array(handle, rectangular(2, 2, 1.0, 1.0)).expect_err("locked array").code, "drawing/layer-locked");
-    assert_eq!(explode(handle, "entity-2").expect_err("locked explode").code, "drawing/layer-locked");
+    assert_eq!(array(handle, rectangular(2, 2, 1.0, 1.0)).expect_err("locked array").code(), "drawing/layer-locked");
+    assert_eq!(explode(handle, "entity-2").expect_err("locked explode").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -3758,11 +3772,11 @@ fn hatch_round_trips_through_dxf_with_its_pattern_name() {
     close(solid_handle).expect("close solid drawing");
 
     assert_eq!(
-        add_hatch(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [1.0, 1.0]], None).expect_err("too few points").code,
+        add_hatch(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [1.0, 1.0]], None).expect_err("too few points").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        add_hatch(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [1.0, 1.0], [f64::NAN, 2.0]], None).expect_err("non-finite").code,
+        add_hatch(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [1.0, 1.0], [f64::NAN, 2.0]], None).expect_err("non-finite").code(),
         "session/argument-invalid"
     );
     close(handle).expect("close");
@@ -3849,11 +3863,11 @@ fn angular_dimensions_render_validate_and_round_trip() {
     assert_eq!(added["entity"]["kind"]["type"], json!("angular_dimension"));
     assert_eq!(added["entity"]["kind"]["offset"], json!(5.0));
     assert_eq!(
-        add_angular_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], [20.0, 0.0], 5.0, None).expect_err("collinear rays").code,
+        add_angular_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], [20.0, 0.0], 5.0, None).expect_err("collinear rays").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        add_angular_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], [0.0, 10.0], 0.0, None).expect_err("zero radius").code,
+        add_angular_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], [0.0, 10.0], 0.0, None).expect_err("zero radius").code(),
         "session/argument-invalid"
     );
 
@@ -3904,11 +3918,11 @@ fn radial_and_ordinate_dimensions_validate_and_inspect() {
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
     assert_eq!(
-        add_radial_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], 0.0, 0.0, 0.0, false, None).expect_err("zero radius").code,
+        add_radial_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], 0.0, 0.0, 0.0, false, None).expect_err("zero radius").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        add_radial_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], 1.0, f64::NAN, 0.0, false, None).expect_err("nan angle").code,
+        add_radial_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], 1.0, f64::NAN, 0.0, false, None).expect_err("nan angle").code(),
         "session/argument-invalid"
     );
 
@@ -3954,13 +3968,13 @@ fn add_point_stores_the_anchor_and_respects_layer_flags() {
     assert_eq!(point["revision"], json!(2));
     assert_eq!(point["entity"]["kind"]["type"], json!("point"));
     assert_eq!(point["entity"]["kind"]["at"], json!([5.0, 7.0]));
-    assert_eq!(add_point(handle, DEFAULT_LAYER, [f64::NAN, 0.0]).expect_err("non-finite").code, "session/argument-invalid");
+    assert_eq!(add_point(handle, DEFAULT_LAYER, [f64::NAN, 0.0]).expect_err("non-finite").code(), "session/argument-invalid");
 
     add_layer(handle, "Structure", None).expect("layer");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(add_point(handle, "Structure", [0.0, 0.0]).expect_err("locked").code, "drawing/layer-locked");
+    assert_eq!(add_point(handle, "Structure", [0.0, 0.0]).expect_err("locked").code(), "drawing/layer-locked");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
-    assert_eq!(add_point(handle, "Structure", [0.0, 0.0]).expect_err("frozen").code, "drawing/layer-frozen");
+    assert_eq!(add_point(handle, "Structure", [0.0, 0.0]).expect_err("frozen").code(), "drawing/layer-frozen");
     close(handle).expect("close");
 }
 
@@ -3976,8 +3990,8 @@ fn offset_copies_circles_and_arcs_with_a_new_radius() {
     assert_eq!(grown["revision"], json!(3));
     let shrunk = offset(handle, "entity-1", -4.0).expect("offset the circle inward");
     assert_eq!(shrunk["entity"]["kind"]["radius"], json!(6.0));
-    assert_eq!(offset(handle, "entity-1", -10.0).expect_err("collapsing radius").code, "session/argument-invalid");
-    assert_eq!(offset(handle, "entity-1", 0.0).expect_err("zero distance").code, "session/argument-invalid");
+    assert_eq!(offset(handle, "entity-1", -10.0).expect_err("collapsing radius").code(), "session/argument-invalid");
+    assert_eq!(offset(handle, "entity-1", 0.0).expect_err("zero distance").code(), "session/argument-invalid");
 
     add_arc(handle, DEFAULT_LAYER, [20.0, 0.0], 5.0, 0.0, 90.0).expect("arc");
     let arc = offset(handle, "entity-4", 1.0).expect("offset the arc");
@@ -3986,8 +4000,8 @@ fn offset_copies_circles_and_arcs_with_a_new_radius() {
     assert_eq!(arc["entity"]["kind"]["start_angle"], json!(0.0));
 
     add_text(handle, DEFAULT_LAYER, [0.0, 0.0], 2.0, "note").expect("text");
-    assert_eq!(offset(handle, "entity-6", 1.0).expect_err("text").code, "object/unsupported");
-    assert_eq!(offset(handle, "entity-404", 1.0).expect_err("missing").code, "object/not-found");
+    assert_eq!(offset(handle, "entity-6", 1.0).expect_err("text").code(), "object/unsupported");
+    assert_eq!(offset(handle, "entity-404", 1.0).expect_err("missing").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -4025,7 +4039,7 @@ fn offset_lines_move_perpendicular_to_their_direction() {
 
     let zero = add_line(handle, DEFAULT_LAYER, [5.0, 5.0], [5.0, 5.0]).expect("zero-length line");
     let zero_id = zero["entity"]["id"].as_str().expect("id");
-    assert_eq!(offset(handle, zero_id, 1.0).expect_err("zero-length").code, "session/argument-invalid");
+    assert_eq!(offset(handle, zero_id, 1.0).expect_err("zero-length").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -4036,7 +4050,7 @@ fn offset_refuses_a_locked_layer() {
     add_layer(handle, "Structure", Some("#ff0000")).expect("layer");
     add_circle(handle, "Structure", [0.0, 0.0], 4.0).expect("circle");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(offset(handle, "entity-1", 1.0).expect_err("locked").code, "drawing/layer-locked");
+    assert_eq!(offset(handle, "entity-1", 1.0).expect_err("locked").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4057,11 +4071,11 @@ fn offset_by_side_changes_only_the_radius_of_circles_and_arcs() {
     let shrunk = offset_by_side(handle, "entity-1", 4.0, OffsetSide::Inside).expect("offset the circle inward");
     assert_eq!(shrunk["entity"]["kind"]["radius"], json!(6.0));
     assert_eq!(shrunk["entity"]["id"], json!("entity-3"));
-    assert_eq!(offset_by_side(handle, "entity-1", 10.0, OffsetSide::Inside).expect_err("collapsing radius").code, "offset/invalid-distance");
-    assert_eq!(offset_by_side(handle, "entity-1", 0.0, OffsetSide::Outside).expect_err("zero distance").code, "offset/invalid-distance");
-    assert_eq!(offset_by_side(handle, "entity-1", -1.0, OffsetSide::Outside).expect_err("negative distance").code, "offset/invalid-distance");
-    assert_eq!(offset_by_side(handle, "entity-1", f64::NAN, OffsetSide::Outside).expect_err("nan distance").code, "offset/invalid-distance");
-    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Left).expect_err("linear side on a circle").code, "offset/invalid-side");
+    assert_eq!(offset_by_side(handle, "entity-1", 10.0, OffsetSide::Inside).expect_err("collapsing radius").code(), "offset/invalid-distance");
+    assert_eq!(offset_by_side(handle, "entity-1", 0.0, OffsetSide::Outside).expect_err("zero distance").code(), "offset/invalid-distance");
+    assert_eq!(offset_by_side(handle, "entity-1", -1.0, OffsetSide::Outside).expect_err("negative distance").code(), "offset/invalid-distance");
+    assert_eq!(offset_by_side(handle, "entity-1", f64::NAN, OffsetSide::Outside).expect_err("nan distance").code(), "offset/invalid-distance");
+    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Left).expect_err("linear side on a circle").code(), "offset/invalid-side");
 
     add_arc(handle, DEFAULT_LAYER, [20.0, 0.0], 5.0, 0.0, 90.0).expect("arc");
     let arc = offset_by_side(handle, "entity-4", 1.0, OffsetSide::Outside).expect("offset the arc");
@@ -4092,7 +4106,7 @@ fn offset_by_side_moves_lines_and_polylines_perpendicular_to_their_direction() {
     let right = offset_by_side(handle, "entity-1", 3.0, OffsetSide::Right).expect("offset the line right");
     assert_eq!(right["entity"]["kind"]["from"], json!([0.0, -3.0]));
     assert_eq!(right["entity"]["kind"]["to"], json!([10.0, -3.0]));
-    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Outside).expect_err("radial side on a line").code, "offset/invalid-side");
+    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Outside).expect_err("radial side on a line").code(), "offset/invalid-side");
 
     add_polyline(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], false).expect("open polyline");
     let moved = offset_by_side(handle, "entity-4", 1.0, OffsetSide::Left).expect("offset the open polyline");
@@ -4110,7 +4124,7 @@ fn offset_by_side_refuses_a_miter_beyond_four_times_the_distance() {
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
     add_polyline(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [10.0, 0.0], [0.0, 0.1]], false).expect("sharp polyline");
-    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Left).expect_err("sharp miter").code, "offset/miter-limit");
+    assert_eq!(offset_by_side(handle, "entity-1", 1.0, OffsetSide::Left).expect_err("sharp miter").code(), "offset/miter-limit");
 
     add_polyline(handle, DEFAULT_LAYER, vec![[0.0, 0.0], [10.0, 0.0], [0.0, -10.0]], false).expect("right angle");
     offset_by_side(handle, "entity-2", 1.0, OffsetSide::Left).expect("a right angle fits under the limit");
@@ -4127,9 +4141,9 @@ fn offset_by_side_reports_unknown_and_unsupported_entities() {
     add_dimension(handle, DIMENSION_LAYER, [0.0, 0.0], [10.0, 0.0], 2.0, None).expect("dimension");
 
     for id in ["entity-1", "entity-2", "entity-3", "entity-4"] {
-        assert_eq!(offset_by_side(handle, id, 1.0, OffsetSide::Left).expect_err("unsupported").code, "offset/unsupported-entity");
+        assert_eq!(offset_by_side(handle, id, 1.0, OffsetSide::Left).expect_err("unsupported").code(), "offset/unsupported-entity");
     }
-    assert_eq!(offset_by_side(handle, "entity-404", 1.0, OffsetSide::Left).expect_err("missing").code, "offset/not-found");
+    assert_eq!(offset_by_side(handle, "entity-404", 1.0, OffsetSide::Left).expect_err("missing").code(), "offset/not-found");
     assert_eq!(drawing_of(handle).entities.len(), 4);
     close(handle).expect("close");
 }
@@ -4227,12 +4241,12 @@ fn fillet_trims_two_lines_and_adds_a_tangent_arc() {
 
     add_line(handle, DEFAULT_LAYER, [0.0, 5.0], [10.0, 5.0]).expect("parallel first");
     add_line(handle, DEFAULT_LAYER, [0.0, 8.0], [10.0, 8.0]).expect("parallel second");
-    assert_eq!(fillet(handle, "entity-4", "entity-5", 1.0).expect_err("parallel").code, "session/argument-invalid");
-    assert_eq!(fillet(handle, "entity-1", "entity-2", 11.0).expect_err("radius too large").code, "session/argument-invalid");
-    assert_eq!(fillet(handle, "entity-1", "entity-1", 1.0).expect_err("same line").code, "session/argument-invalid");
+    assert_eq!(fillet(handle, "entity-4", "entity-5", 1.0).expect_err("parallel").code(), "session/argument-invalid");
+    assert_eq!(fillet(handle, "entity-1", "entity-2", 11.0).expect_err("radius too large").code(), "session/argument-invalid");
+    assert_eq!(fillet(handle, "entity-1", "entity-1", 1.0).expect_err("same line").code(), "session/argument-invalid");
     add_circle(handle, DEFAULT_LAYER, [0.0, 0.0], 3.0).expect("circle");
-    assert_eq!(fillet(handle, "entity-1", "entity-6", 1.0).expect_err("circle").code, "object/unsupported");
-    assert_eq!(fillet(handle, "entity-1", "entity-404", 1.0).expect_err("missing").code, "object/not-found");
+    assert_eq!(fillet(handle, "entity-1", "entity-6", 1.0).expect_err("circle").code(), "object/unsupported");
+    assert_eq!(fillet(handle, "entity-1", "entity-404", 1.0).expect_err("missing").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -4260,10 +4274,10 @@ fn chamfer_trims_two_lines_and_adds_the_bevel() {
     };
     assert_eq!((from, to), ([10.0, 4.0], [10.0, 10.0]));
 
-    assert_eq!(chamfer(handle, "entity-1", "entity-2", 8.0, 1.0).expect_err("distance too large").code, "session/argument-invalid");
-    assert_eq!(chamfer(handle, "entity-1", "entity-2", 0.0, 1.0).expect_err("zero distance").code, "session/argument-invalid");
+    assert_eq!(chamfer(handle, "entity-1", "entity-2", 8.0, 1.0).expect_err("distance too large").code(), "session/argument-invalid");
+    assert_eq!(chamfer(handle, "entity-1", "entity-2", 0.0, 1.0).expect_err("zero distance").code(), "session/argument-invalid");
     add_text(handle, DEFAULT_LAYER, [0.0, 0.0], 2.0, "note").expect("text");
-    assert_eq!(chamfer(handle, "entity-1", "entity-4", 1.0, 1.0).expect_err("text").code, "object/unsupported");
+    assert_eq!(chamfer(handle, "entity-1", "entity-4", 1.0, 1.0).expect_err("text").code(), "object/unsupported");
     close(handle).expect("close");
 }
 
@@ -4275,8 +4289,8 @@ fn fillet_and_chamfer_refuse_a_locked_layer() {
     add_line(handle, "Structure", [0.0, 0.0], [10.0, 0.0]).expect("first line");
     add_line(handle, "Structure", [10.0, 0.0], [10.0, 10.0]).expect("second line");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(fillet(handle, "entity-1", "entity-2", 1.0).expect_err("locked fillet").code, "drawing/layer-locked");
-    assert_eq!(chamfer(handle, "entity-1", "entity-2", 1.0, 1.0).expect_err("locked chamfer").code, "drawing/layer-locked");
+    assert_eq!(fillet(handle, "entity-1", "entity-2", 1.0).expect_err("locked fillet").code(), "drawing/layer-locked");
+    assert_eq!(chamfer(handle, "entity-1", "entity-2", 1.0, 1.0).expect_err("locked chamfer").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4357,16 +4371,16 @@ fn trim_reports_missing_intersections_and_degenerate_cutters() {
     add_line(handle, DEFAULT_LAYER, [4.0, 4.0], [4.0, 4.0]).expect("zero-length target");
     add_text(handle, DEFAULT_LAYER, [0.0, 0.0], 2.0, "note").expect("text");
 
-    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("parallel").code, "trim/no-intersection");
-    assert_eq!(trim(handle, "entity-1", "entity-3").expect_err("collinear").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-1", "entity-4").expect_err("tangent").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-1", "entity-5").expect_err("distant").code, "trim/no-intersection");
-    assert_eq!(trim(handle, "entity-1", "entity-6").expect_err("endpoint cut").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-7", "entity-2").expect_err("zero-length target").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-1", "entity-8").expect_err("text cutter").code, "object/unsupported");
-    assert_eq!(trim(handle, "entity-8", "entity-1").expect_err("text target").code, "object/unsupported");
-    assert_eq!(trim(handle, "entity-1", "entity-404").expect_err("missing cutter").code, "object/not-found");
-    assert_eq!(trim(handle, "entity-1", "entity-1").expect_err("same entity").code, "session/argument-invalid");
+    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("parallel").code(), "trim/no-intersection");
+    assert_eq!(trim(handle, "entity-1", "entity-3").expect_err("collinear").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-1", "entity-4").expect_err("tangent").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-1", "entity-5").expect_err("distant").code(), "trim/no-intersection");
+    assert_eq!(trim(handle, "entity-1", "entity-6").expect_err("endpoint cut").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-7", "entity-2").expect_err("zero-length target").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-1", "entity-8").expect_err("text cutter").code(), "object/unsupported");
+    assert_eq!(trim(handle, "entity-8", "entity-1").expect_err("text target").code(), "object/unsupported");
+    assert_eq!(trim(handle, "entity-1", "entity-404").expect_err("missing cutter").code(), "object/not-found");
+    assert_eq!(trim(handle, "entity-1", "entity-1").expect_err("same entity").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -4378,7 +4392,7 @@ fn trim_refuses_a_locked_target_layer() {
     add_line(handle, "Structure", [0.0, 0.0], [10.0, 0.0]).expect("target");
     add_circle(handle, DEFAULT_LAYER, [5.0, 0.0], 2.0).expect("cutter");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("locked trim").code, "drawing/layer-locked");
+    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("locked trim").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4445,7 +4459,7 @@ fn trim_arc_with_arc_filters_the_cutter_sweep() {
     assert!((start - 60.0).abs() < 1e-9, "start {start}");
     assert_eq!(kept["entity"]["kind"]["end_angle"], json!(180.0));
 
-    assert_eq!(trim(handle, "entity-3", "entity-4").expect_err("the lower crossing misses the target sweep").code, "trim/no-intersection");
+    assert_eq!(trim(handle, "entity-3", "entity-4").expect_err("the lower crossing misses the target sweep").code(), "trim/no-intersection");
     close(handle).expect("close");
 }
 
@@ -4482,11 +4496,11 @@ fn trim_arc_and_circle_report_missing_or_single_intersections() {
     add_circle(handle, DEFAULT_LAYER, [0.0, 0.0], 0.0).expect("zero-radius target");
     add_line(handle, DEFAULT_LAYER, [0.0, -5.0], [0.0, 5.0]).expect("cutter");
 
-    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("arc miss").code, "trim/no-intersection");
-    assert_eq!(trim(handle, "entity-3", "entity-4").expect_err("circle miss").code, "trim/no-intersection");
-    assert_eq!(trim(handle, "entity-3", "entity-5").expect_err("line tangent to circle").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-3", "entity-6").expect_err("circle tangent to circle").code, "trim/degenerate");
-    assert_eq!(trim(handle, "entity-7", "entity-8").expect_err("zero-radius target").code, "trim/degenerate");
+    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("arc miss").code(), "trim/no-intersection");
+    assert_eq!(trim(handle, "entity-3", "entity-4").expect_err("circle miss").code(), "trim/no-intersection");
+    assert_eq!(trim(handle, "entity-3", "entity-5").expect_err("line tangent to circle").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-3", "entity-6").expect_err("circle tangent to circle").code(), "trim/degenerate");
+    assert_eq!(trim(handle, "entity-7", "entity-8").expect_err("zero-radius target").code(), "trim/degenerate");
     close(handle).expect("close");
 }
 
@@ -4498,7 +4512,7 @@ fn trim_arc_refuses_a_cut_on_an_endpoint() {
     add_line(handle, DEFAULT_LAYER, [2.0, -5.0], [2.0, 5.0]).expect("cutter tangent at the start angle");
 
     let error = trim(handle, "entity-1", "entity-2").expect_err("endpoint cut");
-    assert_eq!(error.code, "trim/degenerate");
+    assert_eq!(error.code(), "trim/degenerate");
     assert!(error.message.contains("nothing to trim"), "message was {}", error.message);
     close(handle).expect("close");
 }
@@ -4511,7 +4525,7 @@ fn trim_refuses_a_locked_arc_target_layer() {
     add_arc(handle, "Structure", [0.0, 0.0], 5.0, 0.0, 180.0).expect("target arc");
     add_circle(handle, DEFAULT_LAYER, [3.0, 0.0], 2.0).expect("cutter");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("locked arc trim").code, "drawing/layer-locked");
+    assert_eq!(trim(handle, "entity-1", "entity-2").expect_err("locked arc trim").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4564,7 +4578,7 @@ fn extend_line_with_arc_filters_the_sweep() {
     assert_point(&extended["entity"]["kind"]["to"], [14.0, 0.0]);
 
     assert_eq!(
-        extend(handle, "entity-3", "entity-4", ExtendSide::End).expect_err("both crossings miss the sweep").code,
+        extend(handle, "entity-3", "entity-4", ExtendSide::End).expect_err("both crossings miss the sweep").code(),
         "extend/no-intersection"
     );
     close(handle).expect("close");
@@ -4595,14 +4609,14 @@ fn extend_reports_missing_intersections_and_unsupported_entities() {
     add_text(handle, DEFAULT_LAYER, [0.0, 0.0], 2.0, "note").expect("text");
     add_line(handle, DEFAULT_LAYER, [4.0, 4.0], [4.0, 4.0]).expect("zero-length target");
 
-    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("parallel").code, "extend/no-intersection");
-    assert_eq!(extend(handle, "entity-1", "entity-3", ExtendSide::End).expect_err("behind").code, "extend/no-intersection");
-    assert_eq!(extend(handle, "entity-1", "entity-4", ExtendSide::End).expect_err("before the endpoint").code, "extend/no-intersection");
-    assert_eq!(extend(handle, "entity-5", "entity-1", ExtendSide::End).expect_err("text target").code, "object/unsupported");
-    assert_eq!(extend(handle, "entity-1", "entity-5", ExtendSide::End).expect_err("text boundary").code, "object/unsupported");
-    assert_eq!(extend(handle, "entity-1", "entity-404", ExtendSide::End).expect_err("missing boundary").code, "object/not-found");
-    assert_eq!(extend(handle, "entity-1", "entity-1", ExtendSide::End).expect_err("same entity").code, "session/argument-invalid");
-    assert_eq!(extend(handle, "entity-6", "entity-1", ExtendSide::End).expect_err("zero-length target").code, "session/argument-invalid");
+    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("parallel").code(), "extend/no-intersection");
+    assert_eq!(extend(handle, "entity-1", "entity-3", ExtendSide::End).expect_err("behind").code(), "extend/no-intersection");
+    assert_eq!(extend(handle, "entity-1", "entity-4", ExtendSide::End).expect_err("before the endpoint").code(), "extend/no-intersection");
+    assert_eq!(extend(handle, "entity-5", "entity-1", ExtendSide::End).expect_err("text target").code(), "object/unsupported");
+    assert_eq!(extend(handle, "entity-1", "entity-5", ExtendSide::End).expect_err("text boundary").code(), "object/unsupported");
+    assert_eq!(extend(handle, "entity-1", "entity-404", ExtendSide::End).expect_err("missing boundary").code(), "object/not-found");
+    assert_eq!(extend(handle, "entity-1", "entity-1", ExtendSide::End).expect_err("same entity").code(), "session/argument-invalid");
+    assert_eq!(extend(handle, "entity-6", "entity-1", ExtendSide::End).expect_err("zero-length target").code(), "session/argument-invalid");
     close(handle).expect("close");
 }
 
@@ -4614,7 +4628,7 @@ fn extend_refuses_a_locked_target_layer() {
     add_line(handle, "Structure", [0.0, 0.0], [10.0, 0.0]).expect("target");
     add_line(handle, DEFAULT_LAYER, [16.0, -5.0], [16.0, 5.0]).expect("boundary");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("locked extend").code, "drawing/layer-locked");
+    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("locked extend").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4732,12 +4746,12 @@ fn extend_arc_refuses_a_full_sweep_and_reports_missing_boundaries() {
     add_text(handle, DEFAULT_LAYER, [0.0, 0.0], 2.0, "note").expect("text");
 
     assert_eq!(
-        extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("the nearest crossing wraps a full turn").code,
+        extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("the nearest crossing wraps a full turn").code(),
         "extend/no-intersection"
     );
-    assert_eq!(extend(handle, "entity-1", "entity-3", ExtendSide::End).expect_err("no crossing").code, "extend/no-intersection");
-    assert_eq!(extend(handle, "entity-1", "entity-4", ExtendSide::End).expect_err("text boundary").code, "object/unsupported");
-    assert_eq!(extend(handle, "entity-1", "entity-404", ExtendSide::Start).expect_err("missing boundary").code, "object/not-found");
+    assert_eq!(extend(handle, "entity-1", "entity-3", ExtendSide::End).expect_err("no crossing").code(), "extend/no-intersection");
+    assert_eq!(extend(handle, "entity-1", "entity-4", ExtendSide::End).expect_err("text boundary").code(), "object/unsupported");
+    assert_eq!(extend(handle, "entity-1", "entity-404", ExtendSide::Start).expect_err("missing boundary").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -4749,7 +4763,7 @@ fn extend_refuses_a_locked_arc_target_layer() {
     add_arc(handle, "Structure", [0.0, 0.0], 10.0, 0.0, 90.0).expect("target arc");
     add_line(handle, DEFAULT_LAYER, [16.0, -5.0], [16.0, 5.0]).expect("boundary line");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("locked arc extend").code, "drawing/layer-locked");
+    assert_eq!(extend(handle, "entity-1", "entity-2", ExtendSide::End).expect_err("locked arc extend").code(), "drawing/layer-locked");
     close(handle).expect("close");
 }
 
@@ -4799,13 +4813,13 @@ fn break_rejects_endpoints_outside_points_and_off_line_points() {
 
     for at in [[0.0, 0.0], [10.0, 0.0], [-1.0, 0.0], [11.0, 0.0], [5.0, 0.01]] {
         assert_eq!(
-            break_entity(handle, BreakRequest { id: "entity-1".to_string(), at }).expect_err("point off the interior").code,
+            break_entity(handle, BreakRequest { id: "entity-1".to_string(), at }).expect_err("point off the interior").code(),
             "break/not-on-entity",
             "point {at:?}"
         );
     }
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-404".to_string(), at: [5.0, 0.0] }).expect_err("missing line").code,
+        break_entity(handle, BreakRequest { id: "entity-404".to_string(), at: [5.0, 0.0] }).expect_err("missing line").code(),
         "object/not-found"
     );
     let drawing = drawing_of(handle);
@@ -4820,7 +4834,7 @@ fn break_rejects_non_line_entities_and_locked_layers() {
     let handle = handle_of(&created);
     add_circle(handle, DEFAULT_LAYER, [5.0, 0.0], 2.0).expect("circle");
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-1".to_string(), at: [5.0, 0.0] }).expect_err("circle").code,
+        break_entity(handle, BreakRequest { id: "entity-1".to_string(), at: [5.0, 0.0] }).expect_err("circle").code(),
         "object/unsupported"
     );
 
@@ -4828,7 +4842,7 @@ fn break_rejects_non_line_entities_and_locked_layers() {
     add_line(handle, "Structure", [0.0, 0.0], [10.0, 0.0]).expect("line");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-2".to_string(), at: [5.0, 0.0] }).expect_err("locked break").code,
+        break_entity(handle, BreakRequest { id: "entity-2".to_string(), at: [5.0, 0.0] }).expect_err("locked break").code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -4913,13 +4927,13 @@ fn break_arc_rejects_endpoints_and_points_off_the_arc() {
 
     for at in [[5.0, 0.0], [-5.0, 0.0], [0.0, 4.9], [0.0, 5.1], [0.0, -5.0]] {
         assert_eq!(
-            break_entity(handle, BreakRequest { id: "entity-1".to_string(), at }).expect_err("point off the interior").code,
+            break_entity(handle, BreakRequest { id: "entity-1".to_string(), at }).expect_err("point off the interior").code(),
             "break/not-on-entity",
             "point {at:?}"
         );
     }
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-404".to_string(), at: [0.0, 5.0] }).expect_err("missing arc").code,
+        break_entity(handle, BreakRequest { id: "entity-404".to_string(), at: [0.0, 5.0] }).expect_err("missing arc").code(),
         "object/not-found"
     );
     let drawing = drawing_of(handle);
@@ -4939,7 +4953,7 @@ fn break_arc_rejects_zero_radius_and_locked_layers() {
     })
     .expect("force a zero-radius arc");
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-1".to_string(), at: [0.0, 0.0] }).expect_err("zero radius").code,
+        break_entity(handle, BreakRequest { id: "entity-1".to_string(), at: [0.0, 0.0] }).expect_err("zero radius").code(),
         "break/not-on-entity"
     );
 
@@ -4947,7 +4961,7 @@ fn break_arc_rejects_zero_radius_and_locked_layers() {
     add_arc(handle, "Structure", [0.0, 0.0], 5.0, 0.0, 180.0).expect("arc");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        break_entity(handle, BreakRequest { id: "entity-2".to_string(), at: [0.0, 5.0] }).expect_err("locked break").code,
+        break_entity(handle, BreakRequest { id: "entity-2".to_string(), at: [0.0, 5.0] }).expect_err("locked break").code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -5025,17 +5039,17 @@ fn join_rejects_lines_that_do_not_meet_or_are_not_collinear() {
 
     for b in ["entity-2", "entity-3", "entity-4"] {
         assert_eq!(
-            join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: b.to_string() }).expect_err("not adjacent").code,
+            join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: b.to_string() }).expect_err("not adjacent").code(),
             "join/not-adjacent",
             "second line {b}"
         );
     }
     assert_eq!(
-        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-404".to_string() }).expect_err("missing line").code,
+        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-404".to_string() }).expect_err("missing line").code(),
         "object/not-found"
     );
     assert_eq!(
-        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-1".to_string() }).expect_err("same id").code,
+        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-1".to_string() }).expect_err("same id").code(),
         "session/argument-invalid"
     );
     let drawing = drawing_of(handle);
@@ -5051,14 +5065,14 @@ fn join_rejects_non_lines_and_cross_layer_pairs() {
     add_circle(handle, DEFAULT_LAYER, [5.0, 0.0], 2.0).expect("circle");
     add_line(handle, DEFAULT_LAYER, [0.0, 0.0], [5.0, 0.0]).expect("first");
     assert_eq!(
-        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-2".to_string() }).expect_err("circle").code,
+        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-2".to_string() }).expect_err("circle").code(),
         "object/unsupported"
     );
 
     add_layer(handle, "Structure", Some("#ff0000")).expect("layer");
     add_line(handle, "Structure", [5.0, 0.0], [10.0, 0.0]).expect("second");
     assert_eq!(
-        join_entities(handle, JoinRequest { a: "entity-2".to_string(), b: "entity-3".to_string() }).expect_err("layers").code,
+        join_entities(handle, JoinRequest { a: "entity-2".to_string(), b: "entity-3".to_string() }).expect_err("layers").code(),
         "object/unsupported"
     );
     close(handle).expect("close");
@@ -5073,7 +5087,7 @@ fn join_refuses_a_locked_layer() {
     add_line(handle, "Structure", [5.0, 0.0], [10.0, 0.0]).expect("second");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-2".to_string() }).expect_err("locked join").code,
+        join_entities(handle, JoinRequest { a: "entity-1".to_string(), b: "entity-2".to_string() }).expect_err("locked join").code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -5179,21 +5193,21 @@ fn align_rejects_fewer_than_two_entities() {
     add_line(handle, DEFAULT_LAYER, [0.0, 0.0], [10.0, 0.0]).expect("line");
 
     assert_eq!(
-        align(handle, AlignRequest { ids: vec!["entity-1".to_string()], mode: AlignMode::Left }).expect_err("one entity").code,
+        align(handle, AlignRequest { ids: vec!["entity-1".to_string()], mode: AlignMode::Left }).expect_err("one entity").code(),
         "align/insufficient-entities"
     );
     assert_eq!(
         align(handle, AlignRequest { ids: vec!["entity-1".to_string(), "entity-1".to_string()], mode: AlignMode::Left })
             .expect_err("repeated id")
-            .code,
+            .code(),
         "align/insufficient-entities",
         "repeated ids deduplicate before the count"
     );
-    assert_eq!(align(handle, AlignRequest { ids: vec![], mode: AlignMode::Left }).expect_err("empty ids").code, "session/argument-invalid");
+    assert_eq!(align(handle, AlignRequest { ids: vec![], mode: AlignMode::Left }).expect_err("empty ids").code(), "session/argument-invalid");
     assert_eq!(
         align(handle, AlignRequest { ids: vec!["entity-1".to_string(), "entity-404".to_string()], mode: AlignMode::Left })
             .expect_err("missing id")
-            .code,
+            .code(),
         "object/not-found"
     );
     let drawing = drawing_of(handle);
@@ -5212,14 +5226,14 @@ fn align_refuses_locked_and_frozen_layers_and_degenerate_entities() {
     assert_eq!(
         align(handle, AlignRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string()], mode: AlignMode::Right })
             .expect_err("locked align")
-            .code,
+            .code(),
         "drawing/layer-locked"
     );
     update_layer(handle, "Structure", LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     assert_eq!(
         align(handle, AlignRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string()], mode: AlignMode::Right })
             .expect_err("frozen align")
-            .code,
+            .code(),
         "drawing/layer-frozen"
     );
 
@@ -5232,7 +5246,7 @@ fn align_refuses_locked_and_frozen_layers_and_degenerate_entities() {
     assert_eq!(
         align(handle, AlignRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string()], mode: AlignMode::Right })
             .expect_err("degenerate align")
-            .code,
+            .code(),
         "object/degenerate"
     );
     assert_eq!(drawing_of(handle).revision, 7, "a rejected align does not bump the revision");
@@ -5295,7 +5309,7 @@ fn distribute_rejects_fewer_than_three_entities() {
     assert_eq!(
         distribute(handle, DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string()], axis: DistributeAxis::X })
             .expect_err("two entities")
-            .code,
+            .code(),
         "distribute/insufficient-entities"
     );
     assert_eq!(
@@ -5304,12 +5318,12 @@ fn distribute_rejects_fewer_than_three_entities() {
             DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string(), "entity-2".to_string()], axis: DistributeAxis::X }
         )
         .expect_err("deduplicated to two")
-        .code,
+        .code(),
         "distribute/insufficient-entities",
         "repeated ids deduplicate before the count"
     );
     assert_eq!(
-        distribute(handle, DistributeRequest { ids: vec![], axis: DistributeAxis::X }).expect_err("empty ids").code,
+        distribute(handle, DistributeRequest { ids: vec![], axis: DistributeAxis::X }).expect_err("empty ids").code(),
         "session/argument-invalid"
     );
     assert_eq!(
@@ -5318,7 +5332,7 @@ fn distribute_rejects_fewer_than_three_entities() {
             DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string(), "entity-404".to_string()], axis: DistributeAxis::X }
         )
         .expect_err("missing id")
-        .code,
+        .code(),
         "object/not-found"
     );
     assert_eq!(
@@ -5327,7 +5341,7 @@ fn distribute_rejects_fewer_than_three_entities() {
             DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string(), "entity-3".to_string()], axis: DistributeAxis::X }
         )
         .expect_err("missing third id")
-        .code,
+        .code(),
         "object/not-found"
     );
     let drawing = drawing_of(handle);
@@ -5350,7 +5364,7 @@ fn distribute_refuses_locked_layers_and_degenerate_entities() {
             DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string(), "entity-3".to_string()], axis: DistributeAxis::X }
         )
         .expect_err("locked distribute")
-        .code,
+        .code(),
         "drawing/layer-locked"
     );
 
@@ -5366,7 +5380,7 @@ fn distribute_refuses_locked_layers_and_degenerate_entities() {
             DistributeRequest { ids: vec!["entity-1".to_string(), "entity-2".to_string(), "entity-3".to_string()], axis: DistributeAxis::X }
         )
         .expect_err("degenerate distribute")
-        .code,
+        .code(),
         "object/degenerate"
     );
     close(handle).expect("close");
@@ -5549,18 +5563,18 @@ fn stretch_rejects_invalid_windows_displacements_and_locked_layers() {
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
 
     assert_eq!(
-        stretch(handle, [[f64::NAN, 0.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("non-finite window").code,
+        stretch(handle, [[f64::NAN, 0.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("non-finite window").code(),
         "session/argument-invalid"
     );
-    assert_eq!(stretch(handle, [[0.0, 0.0], [0.0, 0.0]], Some([1.0, 0.0])).expect_err("degenerate window").code, "session/argument-invalid");
-    assert_eq!(stretch(handle, [[0.0, 0.0], [1.0, 1.0]], None).expect_err("missing displacement").code, "session/argument-invalid");
+    assert_eq!(stretch(handle, [[0.0, 0.0], [0.0, 0.0]], Some([1.0, 0.0])).expect_err("degenerate window").code(), "session/argument-invalid");
+    assert_eq!(stretch(handle, [[0.0, 0.0], [1.0, 1.0]], None).expect_err("missing displacement").code(), "session/argument-invalid");
     assert_eq!(
-        stretch(handle, [[0.0, 0.0], [1.0, 1.0]], Some([f64::INFINITY, 0.0])).expect_err("non-finite displacement").code,
+        stretch(handle, [[0.0, 0.0], [1.0, 1.0]], Some([f64::INFINITY, 0.0])).expect_err("non-finite displacement").code(),
         "session/argument-invalid"
     );
-    assert_eq!(stretch(handle, [[-1.0, -1.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(stretch(handle, [[-1.0, -1.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("locked layer").code(), "drawing/layer-locked");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
-    assert_eq!(stretch(handle, [[-1.0, -1.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("frozen layer").code, "drawing/layer-frozen");
+    assert_eq!(stretch(handle, [[-1.0, -1.0], [1.0, 1.0]], Some([1.0, 0.0])).expect_err("frozen layer").code(), "drawing/layer-frozen");
     assert_eq!(drawing_of(handle).revision, 5, "rejected stretches do not bump the revision");
     close(handle).expect("close");
 }
@@ -5679,7 +5693,7 @@ fn overkill_leaves_a_clean_drawing_untouched() {
     assert_eq!(result["revision"], json!(3), "a no-op cleanup does not bump the revision");
     undo(handle).expect("undo the second line");
     undo(handle).expect("undo the first line");
-    assert_eq!(undo(handle).expect_err("nothing to undo").code, "drawing/nothing-to-undo", "a no-op records no history step");
+    assert_eq!(undo(handle).expect_err("nothing to undo").code(), "drawing/nothing-to-undo", "a no-op records no history step");
     close(handle).expect("close");
 }
 
@@ -5711,7 +5725,7 @@ fn overkill_refuses_locked_layers() {
     add_line(handle, "Structure", [0.0, 0.0], [5.0, 0.0]).expect("first");
     add_line(handle, "Structure", [0.0, 0.0], [5.0, 0.0]).expect("twin");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(overkill(handle, OverkillRequest::default()).expect_err("locked duplicate").code, "drawing/layer-locked");
+    assert_eq!(overkill(handle, OverkillRequest::default()).expect_err("locked duplicate").code(), "drawing/layer-locked");
     assert_eq!(drawing_of(handle).entities.len(), 2, "a refused cleanup leaves the drawing untouched");
     close(handle).expect("close");
 
@@ -5722,7 +5736,7 @@ fn overkill_refuses_locked_layers() {
     add_line(handle, "Structure", [3.0, 0.0], [10.0, 0.0]).expect("overlap");
     update_layer(handle, "Structure", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        overkill(handle, OverkillRequest { tolerance: None, merge_overlapping: Some(true) }).expect_err("locked merge").code,
+        overkill(handle, OverkillRequest { tolerance: None, merge_overlapping: Some(true) }).expect_err("locked merge").code(),
         "drawing/layer-locked"
     );
     close(handle).expect("close");
@@ -5733,7 +5747,7 @@ fn overkill_rejects_a_bad_tolerance() {
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
     assert_eq!(
-        overkill(handle, OverkillRequest { tolerance: Some(-1.0), merge_overlapping: None }).expect_err("negative").code,
+        overkill(handle, OverkillRequest { tolerance: Some(-1.0), merge_overlapping: None }).expect_err("negative").code(),
         "session/argument-invalid"
     );
     close(handle).expect("close");
@@ -5924,22 +5938,22 @@ fn quantity_table_rejects_bad_requests_and_protected_layers() {
 
     let bad_height = add_quantity_table(handle, QuantityTableRequest { text_height: Some(0.0), ..QuantityTableRequest::default() })
         .expect_err("zero height");
-    assert_eq!(bad_height.code, "session/argument-invalid");
+    assert_eq!(bad_height.code(), "session/argument-invalid");
     let bad_origin = add_quantity_table(handle, QuantityTableRequest { origin: Some([f64::NAN, 0.0]), ..QuantityTableRequest::default() })
         .expect_err("non-finite origin");
-    assert_eq!(bad_origin.code, "session/argument-invalid");
+    assert_eq!(bad_origin.code(), "session/argument-invalid");
 
     add_layer(handle, "locked", None).expect("layer");
     update_layer(handle, "locked", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     let locked = add_quantity_table(handle, QuantityTableRequest { layer: Some("locked".to_string()), ..QuantityTableRequest::default() })
         .expect_err("locked layer");
-    assert_eq!(locked.code, "drawing/layer-locked");
+    assert_eq!(locked.code(), "drawing/layer-locked");
 
     add_layer(handle, "frozen", None).expect("layer");
     update_layer(handle, "frozen", LayerUpdate { frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     let frozen = add_quantity_table(handle, QuantityTableRequest { layer: Some("frozen".to_string()), ..QuantityTableRequest::default() })
         .expect_err("frozen layer");
-    assert_eq!(frozen.code, "drawing/layer-frozen");
+    assert_eq!(frozen.code(), "drawing/layer-frozen");
     close(handle).expect("close");
 }
 
@@ -6025,7 +6039,7 @@ fn reorder_entity_rejects_an_unknown_entity() {
     let handle = handle_of(&created);
     add_line(handle, DEFAULT_LAYER, [0.0, 0.0], [10.0, 0.0]).expect("line");
 
-    assert_eq!(reorder_entity(handle, "entity-404", DrawOrderAction::ToFront).expect_err("unknown entity").code, "object/not-found");
+    assert_eq!(reorder_entity(handle, "entity-404", DrawOrderAction::ToFront).expect_err("unknown entity").code(), "object/not-found");
     assert!(DrawOrderAction::parse("sideways").is_none());
     assert_eq!(DrawOrderAction::parse(" Forward "), Some(DrawOrderAction::Forward));
     close(handle).expect("close");
@@ -6074,21 +6088,21 @@ fn layouts_reject_duplicates_invalid_sizes_and_unknown_ids() {
     let handle = handle_of(&created);
     create_layout(handle, LayoutRequest { name: "Sheet".to_string(), ..LayoutRequest::default() }).expect("layout");
     assert_eq!(
-        create_layout(handle, LayoutRequest { name: "sheet".to_string(), ..LayoutRequest::default() }).expect_err("duplicate").code,
+        create_layout(handle, LayoutRequest { name: "sheet".to_string(), ..LayoutRequest::default() }).expect_err("duplicate").code(),
         "drawing/layout-exists"
     );
     assert_eq!(
         create_layout(handle, LayoutRequest { name: "Zero".to_string(), scale: Some(0.0), ..LayoutRequest::default() })
             .expect_err("zero scale")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        update_layout(handle, "missing", LayoutUpdate { scale: Some(2.0), ..LayoutUpdate::default() }).expect_err("unknown").code,
+        update_layout(handle, "missing", LayoutUpdate { scale: Some(2.0), ..LayoutUpdate::default() }).expect_err("unknown").code(),
         "object/not-found"
     );
-    assert_eq!(update_layout(handle, "Sheet", LayoutUpdate::default()).expect_err("empty update").code, "session/argument-invalid");
-    assert_eq!(delete_layout(handle, "missing").expect_err("unknown delete").code, "object/not-found");
+    assert_eq!(update_layout(handle, "Sheet", LayoutUpdate::default()).expect_err("empty update").code(), "session/argument-invalid");
+    assert_eq!(delete_layout(handle, "missing").expect_err("unknown delete").code(), "object/not-found");
     close(handle).expect("close");
 }
 
@@ -6218,38 +6232,38 @@ fn hatch_pattern_rejects_bad_requests_and_protected_layers() {
     assert_eq!(
         hatch_pattern(handle, HatchPatternRequest { id: id.clone(), angle: Some(0.0), spacing: Some(0.0), cross: None })
             .expect_err("zero spacing")
-            .code,
+            .code(),
         "hatch/invalid-spacing"
     );
     assert_eq!(
         hatch_pattern(handle, HatchPatternRequest { id: id.clone(), angle: Some(f64::INFINITY), spacing: None, cross: None })
             .expect_err("infinite angle")
-            .code,
+            .code(),
         "hatch/invalid-angle"
     );
     assert_eq!(
         hatch_pattern(handle, HatchPatternRequest { id: id.clone(), angle: None, spacing: Some(1e-9), cross: None })
             .expect_err("too fine")
-            .code,
+            .code(),
         "hatch/spacing-too-fine"
     );
     assert_eq!(
         hatch_pattern(handle, HatchPatternRequest { id: "entity-99".to_string(), angle: None, spacing: None, cross: None })
             .expect_err("unknown hatch")
-            .code,
+            .code(),
         "object/not-found"
     );
     let line = add_line(handle, DEFAULT_LAYER, [0.0, 0.0], [1.0, 0.0]).expect("line");
     let line_id = line["entity"]["id"].as_str().expect("id").to_string();
     assert_eq!(
-        hatch_pattern(handle, HatchPatternRequest { id: line_id, angle: None, spacing: None, cross: None }).expect_err("not a hatch").code,
+        hatch_pattern(handle, HatchPatternRequest { id: line_id, angle: None, spacing: None, cross: None }).expect_err("not a hatch").code(),
         "hatch/unsupported-entity"
     );
 
     let solid = add_hatch(handle, "Hatch", vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], None).expect("solid hatch");
     let solid_id = solid["entity"]["id"].as_str().expect("id").to_string();
     assert_eq!(
-        hatch_pattern(handle, HatchPatternRequest { id: solid_id, angle: None, spacing: None, cross: None }).expect_err("solid pattern").code,
+        hatch_pattern(handle, HatchPatternRequest { id: solid_id, angle: None, spacing: None, cross: None }).expect_err("solid pattern").code(),
         "hatch/solid-pattern"
     );
 
@@ -6257,18 +6271,22 @@ fn hatch_pattern_rejects_bad_requests_and_protected_layers() {
         add_hatch(handle, "Hatch", vec![[0.0, 0.0], [5.0, 0.0], [10.0, 0.0]], Some("ANSI31".to_string())).expect("degenerate hatch");
     let degenerate_id = degenerate["entity"]["id"].as_str().expect("id").to_string();
     assert_eq!(
-        hatch_pattern(handle, HatchPatternRequest { id: degenerate_id, angle: None, spacing: None, cross: None }).expect_err("zero area").code,
+        hatch_pattern(handle, HatchPatternRequest { id: degenerate_id, angle: None, spacing: None, cross: None })
+            .expect_err("zero area")
+            .code(),
         "hatch/degenerate-boundary"
     );
 
     update_layer(handle, "Hatch", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        hatch_pattern(handle, HatchPatternRequest { id: id.clone(), angle: None, spacing: None, cross: None }).expect_err("locked layer").code,
+        hatch_pattern(handle, HatchPatternRequest { id: id.clone(), angle: None, spacing: None, cross: None })
+            .expect_err("locked layer")
+            .code(),
         "drawing/layer-locked"
     );
     update_layer(handle, "Hatch", LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     assert_eq!(
-        hatch_pattern(handle, HatchPatternRequest { id, angle: None, spacing: None, cross: None }).expect_err("frozen layer").code,
+        hatch_pattern(handle, HatchPatternRequest { id, angle: None, spacing: None, cross: None }).expect_err("frozen layer").code(),
         "drawing/layer-frozen"
     );
     assert_eq!(drawing_of(handle).entities.len(), 4, "refused requests never add entities");
@@ -6370,11 +6388,13 @@ fn title_block_rejects_bad_sheets_and_protected_layers() {
     let created = create(CreateRequest::default()).expect("create");
     let handle = handle_of(&created);
     assert_eq!(
-        add_title_block(handle, TitleBlockRequest { width: Some(0.0), ..TitleBlockRequest::default() }).expect_err("zero width").code,
+        add_title_block(handle, TitleBlockRequest { width: Some(0.0), ..TitleBlockRequest::default() }).expect_err("zero width").code(),
         "session/argument-invalid"
     );
     assert_eq!(
-        add_title_block(handle, TitleBlockRequest { text_height: Some(f64::NAN), ..TitleBlockRequest::default() }).expect_err("nan text").code,
+        add_title_block(handle, TitleBlockRequest { text_height: Some(f64::NAN), ..TitleBlockRequest::default() })
+            .expect_err("nan text")
+            .code(),
         "session/argument-invalid"
     );
     assert_eq!(
@@ -6383,21 +6403,21 @@ fn title_block_rejects_bad_sheets_and_protected_layers() {
             TitleBlockRequest { width: Some(100.0), height: Some(60.0), text_height: Some(10.0), ..TitleBlockRequest::default() }
         )
         .expect_err("tiny sheet")
-        .code,
+        .code(),
         "titleblock/invalid-sheet"
     );
     assert_eq!(
         add_title_block(handle, TitleBlockRequest { title: Some("x".repeat(PROPERTY_VALUE_LIMIT + 1)), ..TitleBlockRequest::default() })
             .expect_err("long title")
-            .code,
+            .code(),
         "session/argument-invalid"
     );
 
     add_layer(handle, "titleblock", Some("#ffffff")).expect("layer");
     update_layer(handle, "titleblock", LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
-    assert_eq!(add_title_block(handle, TitleBlockRequest::default()).expect_err("locked layer").code, "drawing/layer-locked");
+    assert_eq!(add_title_block(handle, TitleBlockRequest::default()).expect_err("locked layer").code(), "drawing/layer-locked");
     update_layer(handle, "titleblock", LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
-    assert_eq!(add_title_block(handle, TitleBlockRequest::default()).expect_err("frozen layer").code, "drawing/layer-frozen");
+    assert_eq!(add_title_block(handle, TitleBlockRequest::default()).expect_err("frozen layer").code(), "drawing/layer-frozen");
     assert_eq!(drawing_of(handle).entities.len(), 0, "refused requests never add entities");
     close(handle).expect("close");
 }
@@ -6467,44 +6487,46 @@ fn smooth_polyline_rejects_bad_requests_and_protected_layers() {
     assert_eq!(
         smooth_polyline(handle, SmoothPolylineRequest { id: "entity-99".to_string(), ..SmoothPolylineRequest::default() })
             .expect_err("unknown id")
-            .code,
+            .code(),
         "object/not-found"
     );
     assert_eq!(
-        smooth_polyline(handle, SmoothPolylineRequest { id: line_id, iterations: None, ratio: None }).expect_err("not a polyline").code,
+        smooth_polyline(handle, SmoothPolylineRequest { id: line_id, iterations: None, ratio: None }).expect_err("not a polyline").code(),
         "polyline/unsupported-entity"
     );
     assert_eq!(
-        smooth_polyline(handle, SmoothPolylineRequest { id: short_id, iterations: None, ratio: None }).expect_err("too few vertices").code,
+        smooth_polyline(handle, SmoothPolylineRequest { id: short_id, iterations: None, ratio: None }).expect_err("too few vertices").code(),
         "polyline/degenerate"
     );
     assert_eq!(
-        smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: Some(0), ratio: None }).expect_err("zero iterations").code,
+        smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: Some(0), ratio: None })
+            .expect_err("zero iterations")
+            .code(),
         "polyline/invalid-iterations"
     );
     assert_eq!(
         smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: Some(9), ratio: None })
             .expect_err("too many iterations")
-            .code,
+            .code(),
         "polyline/invalid-iterations"
     );
     for ratio in [0.0, 0.5, f64::NAN, f64::INFINITY] {
         assert_eq!(
             smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: None, ratio: Some(ratio) })
                 .expect_err("bad ratio")
-                .code,
+                .code(),
             "polyline/invalid-ratio"
         );
     }
 
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: None, ratio: None }).expect_err("locked layer").code,
+        smooth_polyline(handle, SmoothPolylineRequest { id: id.clone(), iterations: None, ratio: None }).expect_err("locked layer").code(),
         "drawing/layer-locked"
     );
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
     assert_eq!(
-        smooth_polyline(handle, SmoothPolylineRequest { id, iterations: None, ratio: None }).expect_err("frozen layer").code,
+        smooth_polyline(handle, SmoothPolylineRequest { id, iterations: None, ratio: None }).expect_err("frozen layer").code(),
         "drawing/layer-frozen"
     );
     close(handle).expect("close");
@@ -6592,42 +6614,45 @@ fn polyline_chamfer_rejects_short_segments_and_bad_requests_without_writing() {
     let before = drawing_of(handle);
 
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance: 5.0 }).expect_err("half a segment").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance: 5.0 }).expect_err("half a segment").code(),
         "session/argument-invalid",
         "a distance exactly half a segment cannot be beveled"
     );
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: short_id, distance: 2.5 }).expect_err("short segment").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: short_id, distance: 2.5 }).expect_err("short segment").code(),
         "session/argument-invalid",
         "a segment equal to 2 * distance cannot be beveled"
     );
     for distance in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(
-            polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance }).expect_err("bad distance").code,
+            polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance }).expect_err("bad distance").code(),
             "session/argument-invalid"
         );
     }
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: "entity-99".to_string(), distance: 1.0 }).expect_err("unknown id").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: "entity-99".to_string(), distance: 1.0 }).expect_err("unknown id").code(),
         "object/not-found"
     );
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: line_id, distance: 1.0 }).expect_err("not a polyline").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: line_id, distance: 1.0 }).expect_err("not a polyline").code(),
         "polyline/unsupported-entity"
     );
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: flat_id, distance: 1.0 }).expect_err("too few vertices").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: flat_id, distance: 1.0 }).expect_err("too few vertices").code(),
         "polyline/degenerate"
     );
     assert_eq!(drawing_of(handle), before, "a refused chamfer writes nothing");
 
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(true), ..LayerUpdate::default() }).expect("lock");
     assert_eq!(
-        polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance: 1.0 }).expect_err("locked layer").code,
+        polyline_chamfer(handle, PolylineChamferRequest { id: id.clone(), distance: 1.0 }).expect_err("locked layer").code(),
         "drawing/layer-locked"
     );
     update_layer(handle, DEFAULT_LAYER, LayerUpdate { locked: Some(false), frozen: Some(true), ..LayerUpdate::default() }).expect("freeze");
-    assert_eq!(polyline_chamfer(handle, PolylineChamferRequest { id, distance: 1.0 }).expect_err("frozen layer").code, "drawing/layer-frozen");
+    assert_eq!(
+        polyline_chamfer(handle, PolylineChamferRequest { id, distance: 1.0 }).expect_err("frozen layer").code(),
+        "drawing/layer-frozen"
+    );
     close(handle).expect("close");
 }
 
@@ -6738,10 +6763,10 @@ fn diff_reports_unreadable_and_malformed_projects() {
     let valid = dir.path.join("valid.ocad");
     save(handle, &valid, false).expect("save");
 
-    assert_eq!(diff(&dir.path.join("missing.ocad"), &valid).expect_err("missing").code, "drawing/not-found");
+    assert_eq!(diff(&dir.path.join("missing.ocad"), &valid).expect_err("missing").code(), "drawing/not-found");
     let junk = dir.path.join("junk.ocad");
     fs::write(&junk, b"{ not json").expect("write junk");
-    assert_eq!(diff(&valid, &junk).expect_err("malformed").code, "format/invalid");
+    assert_eq!(diff(&valid, &junk).expect_err("malformed").code(), "format/invalid");
     close(handle).expect("close");
 }
 
@@ -6780,7 +6805,7 @@ fn png_export_writes_a_deterministic_raster_and_reports_its_size() {
     let second = fs::read(&second_path).expect("read second png");
     assert_eq!(first, second, "the same drawing and dpi produce identical bytes");
     assert_eq!(
-        export_with_options(handle, "png", &first_path, ExportOptions { thickness: None, dpi: Some(0.0) }).expect_err("zero dpi").code,
+        export_with_options(handle, "png", &first_path, ExportOptions { thickness: None, dpi: Some(0.0) }).expect_err("zero dpi").code(),
         "session/argument-invalid"
     );
     close(handle).expect("close");
@@ -6805,4 +6830,33 @@ fn iges_export_writes_the_deck_and_reports_its_projection() {
     assert!(deck.starts_with("24HOpenCAD IGES export deck"), "the deck opens with the start section: {deck}");
     assert!(deck.contains("110,0,0,0,10,5,0;"), "the line is written analytically");
     close(handle).expect("close");
+}
+
+#[test]
+fn service_error_kind_keeps_the_wire_codes() {
+    let cases = [
+        (ServiceErrorKind::CapabilityNotImplemented, "capability/not-implemented"),
+        (ServiceErrorKind::FormatInvalid, "format/invalid"),
+        (ServiceErrorKind::FormatUnsupported, "format/unsupported"),
+        (ServiceErrorKind::FormatUnsupportedVersion, "format/unsupported-version"),
+        (ServiceErrorKind::SessionArgumentInvalid, "session/argument-invalid"),
+        (ServiceErrorKind::DrawingNotFound, "drawing/not-found"),
+        (ServiceErrorKind::DrawingIoError, "drawing/io-error"),
+        (ServiceErrorKind::DrawingOverwriteRefused, "drawing/overwrite-refused"),
+        (ServiceErrorKind::ObjectNotFound, "object/not-found"),
+        (ServiceErrorKind::OffsetMiterLimit, "offset/miter-limit"),
+        (ServiceErrorKind::TrimDegenerate, "trim/degenerate"),
+        (ServiceErrorKind::SectionEmpty, "section/empty"),
+        (ServiceErrorKind::HoleTableEmpty, "hole-table/empty"),
+        (ServiceErrorKind::DetailViewEmpty, "detail-view/empty"),
+        (ServiceErrorKind::PolylineVertexLimit, "polyline/vertex-limit"),
+    ];
+
+    for (kind, code) in cases {
+        assert_eq!(kind.code(), code);
+        let error = ServiceError::new(kind, "detail");
+        assert_eq!(error.code(), code);
+        let value = serde_json::to_value(&error).expect("serialise the service error");
+        assert_eq!(value, json!({ "code": code, "message": "detail" }));
+    }
 }

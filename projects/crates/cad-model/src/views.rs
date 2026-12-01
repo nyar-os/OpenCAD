@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    ServiceError, argument, locked_layer,
+    ServiceError, ServiceErrorKind, argument, locked_layer,
     schema::{CONTINUOUS_LINETYPE, Drawing, Entity, EntityKind, Layer, Linetype, PROPERTY_VALUE_LIMIT},
     store,
 };
@@ -1288,7 +1288,7 @@ fn hatch_lines(solids: &[Shape2], voids: &[Shape2], angle: f64, spacing: f64) ->
     let count = (last - first) as u64;
     if count > HATCH_LINE_LIMIT {
         return Err(ServiceError::new(
-            "hatch/spacing-too-fine",
+            ServiceErrorKind::HatchSpacingTooFine,
             format!("the hatch needs more than {HATCH_LINE_LIMIT} lines; increase `spacing`"),
         ));
     }
@@ -1364,7 +1364,7 @@ pub fn add_section_view(handle: u64, request: SectionViewRequest) -> Result<Valu
         }
         let mut solids: Vec<Shape2> = request.part.solids.iter().flat_map(|feature| section_feature(feature, cut, at)).collect();
         if solids.is_empty() {
-            return Err(ServiceError::new("section/empty", "the cutting plane misses the part"));
+            return Err(ServiceError::new(ServiceErrorKind::SectionEmpty, "the cutting plane misses the part"));
         }
         let mut voids: Vec<Shape2> = request.part.voids.iter().flat_map(|feature| section_feature(feature, cut, at)).collect();
         let (min, _) = require_bounds(&solids, "section")?;
@@ -2105,7 +2105,7 @@ pub fn add_hole_table(handle: u64, request: HoleTableRequest) -> Result<Value, S
             })
             .collect();
         if holes.is_empty() {
-            return Err(ServiceError::new("hole-table/empty", "the part has no cylindrical void features to tabulate"));
+            return Err(ServiceError::new(ServiceErrorKind::HoleTableEmpty, "the part has no cylindrical void features to tabulate"));
         }
         ensure_layer(drawing, &layer);
         if let Some(error) = locked_layer(drawing, &layer) {
@@ -2381,7 +2381,7 @@ pub fn add_detail_view(handle: u64, request: DetailViewRequest) -> Result<Value,
             }
         }
         if drawn == 0 {
-            return Err(ServiceError::new("detail-view/empty", "the detail circle misses every projected outline"));
+            return Err(ServiceError::new(ServiceErrorKind::DetailViewEmpty, "the detail circle misses every projected outline"));
         }
         kinds.push((layer.clone(), EntityKind::Circle { center: detail_center, radius: detail_radius }));
         let tick = detail_radius * 0.35;

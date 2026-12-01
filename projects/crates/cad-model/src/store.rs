@@ -20,7 +20,7 @@ use std::{
 use boost_session::History;
 use serde_json::{Value, json};
 
-use crate::{ServiceError, schema::Drawing};
+use crate::{ServiceError, ServiceErrorKind, schema::Drawing};
 
 /// Maximum number of snapshots one handle keeps.
 pub(crate) const HISTORY_LIMIT: usize = 32;
@@ -57,7 +57,7 @@ fn next_handle() -> u64 {
 }
 
 fn invalid_handle(handle: u64) -> ServiceError {
-    ServiceError::new("drawing/not-found", format!("no drawing is open for handle {handle}"))
+    ServiceError::new(ServiceErrorKind::DrawingNotFound, format!("no drawing is open for handle {handle}"))
 }
 
 /// Inserts a document with a fresh, empty history and returns its new handle.
@@ -107,12 +107,12 @@ pub(crate) fn undo(handle: u64) -> Result<(), ServiceError> {
     let mut guard = sessions().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let session = guard.get_mut(&handle).ok_or_else(|| invalid_handle(handle))?;
     if !session.history.can_undo() {
-        return Err(ServiceError::new("drawing/nothing-to-undo", "the drawing has no earlier state to restore"));
+        return Err(ServiceError::new(ServiceErrorKind::DrawingNothingToUndo, "the drawing has no earlier state to restore"));
     }
     let current = session.drawing.clone();
     let Some(previous) = session.history.undo(current)
     else {
-        return Err(ServiceError::new("drawing/nothing-to-undo", "the drawing has no earlier state to restore"));
+        return Err(ServiceError::new(ServiceErrorKind::DrawingNothingToUndo, "the drawing has no earlier state to restore"));
     };
     let revision = session.drawing.revision;
     let next_entity = session.drawing.next_entity;
@@ -127,12 +127,12 @@ pub(crate) fn redo(handle: u64) -> Result<(), ServiceError> {
     let mut guard = sessions().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let session = guard.get_mut(&handle).ok_or_else(|| invalid_handle(handle))?;
     if !session.history.can_redo() {
-        return Err(ServiceError::new("drawing/nothing-to-redo", "the drawing has no undone step to reapply"));
+        return Err(ServiceError::new(ServiceErrorKind::DrawingNothingToRedo, "the drawing has no undone step to reapply"));
     }
     let current = session.drawing.clone();
     let Some(next) = session.history.redo(current)
     else {
-        return Err(ServiceError::new("drawing/nothing-to-redo", "the drawing has no undone step to reapply"));
+        return Err(ServiceError::new(ServiceErrorKind::DrawingNothingToRedo, "the drawing has no undone step to reapply"));
     };
     let revision = session.drawing.revision;
     let next_entity = session.drawing.next_entity;

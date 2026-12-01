@@ -20,7 +20,7 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 use serde::Serialize;
 
 use crate::{
-    ServiceError,
+    ServiceError, ServiceErrorKind,
     schema::{
         CONTINUOUS_LINETYPE, DimensionStyle, Drawing, Entity, EntityKind, Layer, Linetype, MAX_LINEWEIGHT, OrdinateAxis, TextStyle, Units,
         angular_sweep,
@@ -69,7 +69,7 @@ struct Pair {
 }
 
 fn invalid(message: impl Into<String>) -> ServiceError {
-    ServiceError::new("format/invalid", message)
+    ServiceError::new(ServiceErrorKind::FormatInvalid, message)
 }
 
 /// Splits ASCII DXF into group-code pairs, keeping the line of each group code.
